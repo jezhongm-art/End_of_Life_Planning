@@ -62,7 +62,7 @@ export default function Home() {
               <Icon name="post" />
             </div>
             <div className="n-body">
-              <p className="n-title">はじめの質問（約3分）</p>
+              <p className="n-title">はじめの質問（約3〜5分）</p>
               <p className="n-sub">
                 簡単な質問に答えると、いま優先したい準備がわかります。
               </p>

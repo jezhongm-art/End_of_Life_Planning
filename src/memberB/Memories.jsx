@@ -6,9 +6,12 @@ import { compressImage } from '../shared/utils/imageCompressor'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 import { draftMemoryFromNote } from '../shared/utils/geminiClient'
 import { useSpeechInput } from '../shared/utils/useSpeechInput'
+import { hasUnsavedMemoryChanges } from '../shared/utils/unsavedChanges'
+import { useUnsavedChangesGuard } from '../shared/utils/useUnsavedChangesGuard'
+import { UnsavedChangesDialog } from '../shared/components/UnsavedChangesDialog'
 
 export default function Memories() {
-  const { state, apiKey, hasApiKey, addMemo, updateMemo, deleteMemo, toast } = useApp()
+  const { state, apiKey, hasApiKey, useServerProxy, addMemo, updateMemo, deleteMemo, toast } = useApp()
 
   const [activeTab, setActiveTab] = useState('write') // write | album
   const [selectedCatIdx, setSelectedCatIdx] = useState(0)
@@ -28,6 +31,33 @@ export default function Memories() {
   const cancelRef = useRef(null)
 
   const activeQuestion = MEMO_QUESTIONS[selectedCatIdx]
+  const editingMemo = editingMemoId
+    ? state.memos.find((m) => m.id === editingMemoId) || null
+    : null
+
+  const isDirty =
+    activeTab === 'write' &&
+    hasUnsavedMemoryChanges({
+      editingMemo,
+      category: activeQuestion.cat,
+      title: titleInput,
+      text: textInput,
+      tag: tagInput,
+      image: imageInput,
+      defaultTitle: activeQuestion.q
+    })
+
+  const guard = useUnsavedChangesGuard(isDirty)
+
+  const resetWriteForm = () => {
+    setEditingMemoId(null)
+    setTitleInput('')
+    setTextInput('')
+    setTagInput('')
+    setImageInput(null)
+    setAiDraft('')
+    setAiError('')
+  }
 
   const speechInput = useSpeechInput({
     onResult: (transcript) => {
@@ -46,14 +76,26 @@ export default function Memories() {
     }
   }
 
+  const handleSwitchTab = (nextTab) => {
+    if (nextTab === activeTab) return
+    if (nextTab === 'album') {
+      guard.runWithGuard(() => {
+        resetWriteForm()
+        setActiveTab('album')
+      })
+      return
+    }
+    if (!editingMemoId && !titleInput) {
+      setTitleInput(activeQuestion.q)
+    }
+    setActiveTab('write')
+  }
+
   const handleTabKeyDown = (e) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault()
       const next = activeTab === 'write' ? 'album' : 'write'
-      if (next === 'write' && !editingMemoId && !titleInput) {
-        setTitleInput(activeQuestion.q)
-      }
-      setActiveTab(next)
+      handleSwitchTab(next)
       document.getElementById(`memories-tab-${next}`)?.focus()
     }
   }
@@ -85,6 +127,7 @@ export default function Memories() {
     try {
       const drafted = await draftMemoryFromNote({
         apiKey,
+        useServerProxy,
         category: activeQuestion.cat,
         title: titleInput.trim() || activeQuestion.q,
         rawText: textInput.trim()
@@ -114,14 +157,10 @@ export default function Memories() {
   }
 
   const handleCancelEdit = () => {
-    setEditingMemoId(null)
-    setTitleInput('')
-    setTextInput('')
-    setTagInput('')
-    setImageInput(null)
-    setAiDraft('')
-    setAiError('')
-    setActiveTab('album')
+    guard.runWithGuard(() => {
+      resetWriteForm()
+      setActiveTab('album')
+    })
   }
 
   const handleSave = (e) => {
@@ -203,14 +242,7 @@ export default function Memories() {
             aria-selected={activeTab === 'write'}
             tabIndex={activeTab === 'write' ? 0 : -1}
             className={`segtab ${activeTab === 'write' ? 'on' : ''}`}
-            onClick={() => {
-              if (activeTab !== 'write') {
-                if (!editingMemoId) {
-                  setTitleInput(activeQuestion.q)
-                }
-                setActiveTab('write')
-              }
-            }}
+            onClick={() => handleSwitchTab('write')}
             onKeyDown={handleTabKeyDown}
           >
             {editingMemoId ? '思い出を直す' : '思い出を書く'}
@@ -222,7 +254,7 @@ export default function Memories() {
             aria-selected={activeTab === 'album'}
             tabIndex={activeTab === 'album' ? 0 : -1}
             className={`segtab ${activeTab === 'album' ? 'on' : ''}`}
-            onClick={() => setActiveTab('album')}
+            onClick={() => handleSwitchTab('album')}
             onKeyDown={handleTabKeyDown}
           >
             思い出帳一覧（{state.memos.length}件）
@@ -535,6 +567,8 @@ export default function Memories() {
           </button>
         </div>
       </AccessibleDialog>
+
+      <UnsavedChangesDialog {...guard.dialogProps} />
     </div>
   )
 }

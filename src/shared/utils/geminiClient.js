@@ -1,8 +1,28 @@
 import { ITEMS } from '../../memberB/items.js'
+import {
+  GEMINI_ENDPOINT,
+  GEMINI_MODEL,
+  buildFamilyMessagePrompt,
+  buildFamilyTalkSummaryPrompt,
+  buildGeminiRequestBody,
+  buildMemoryDraftPrompt,
+  classifyGeminiError,
+  normalizeConversationHistory,
+  parseFamilyTalkSummary,
+  SENIOR_ADVISOR_SYSTEM
+} from './geminiConfig.js'
 
-export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
-export const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
+export {
+  GEMINI_ENDPOINT,
+  GEMINI_MODEL,
+  buildGeminiRequestBody,
+  classifyGeminiError,
+  normalizeConversationHistory
+}
+
 export const API_KEY_STORAGE_KEY = 'shukatsu_gemini_api_key_v1'
+export const AI_PROXY_STATUS_ENDPOINT = '/api/ai/status'
+export const AI_PROXY_GENERATE_ENDPOINT = '/api/ai/generate'
 
 export function getStoredApiKey(storage = globalThis?.localStorage) {
   try {
@@ -39,6 +59,29 @@ export function clearStoredApiKey(storage = globalThis?.localStorage) {
       error: 'キーの消去に失敗しました。',
       cause: err
     }
+  }
+}
+
+export async function checkServerAiStatus(fetchFn = globalThis.fetch) {
+  if (typeof fetchFn !== 'function') {
+    return { available: false }
+  }
+  try {
+    const response = await fetchFn(AI_PROXY_STATUS_ENDPOINT, {
+      method: 'GET',
+      headers: { Accept: 'application/json' }
+    })
+    const contentType = (response.headers?.get?.('content-type') || '').toLowerCase()
+    if (!response.ok || !contentType.includes('application/json')) {
+      return { available: false }
+    }
+    const data = await response.json()
+    return {
+      available: Boolean(data?.ok && data?.available),
+      model: data?.model || GEMINI_MODEL
+    }
+  } catch {
+    return { available: false }
   }
 }
 
@@ -152,7 +195,7 @@ export function getScreenSupportContext(pathname = '/', search = '', state = {})
   if (pathname.startsWith('/family')) {
     return {
       screenLabel: '「家族との話し合い」',
-      contextSummary: '利用者は現在、家族との対話や相談の練習画面を見ています。',
+      contextSummary: '利用者は現在、家族との話し合いや相談の練習画面を見ています。',
       presets: [
         '終活の話を家族に切り出すとき、角が立たない言い方を教えてください。',
         '最初の話し合いでは、どんなことから話すとスムーズですか？',
@@ -185,70 +228,40 @@ export function getScreenSupportContext(pathname = '/', search = '', state = {})
   }
 }
 
-export function classifyGeminiError(status, payloadMessage = '') {
-  if (status === 400 || status === 401 || status === 403) {
-    return '設定されているAPIキーが正しくないか、利用権限がありません。基本設定画面でキーをご確認ください。'
-  }
-  if (status === 404) {
-    return '指定したAIモデル（gemini-3.5-flash-lite）が見つかりませんでした。時間をおいて再度お試しください。'
-  }
-  if (status === 429) {
-    return 'ただいま利用が混み合っているか、利用回数の上限に達しました。少し時間をおいてからお試しください。'
-  }
-  if (status >= 500) {
-    return 'Google側のAIサービスが一時的に混み合っています。少し待ってからもう一度お試しください。'
-  }
-  if (payloadMessage) {
-    return `AIからの返答を受け取れませんでした（${payloadMessage}）。`
-  }
-  return '通信エラーによりAIから返答を受け取れませんでした。インターネット接続をご確認ください。'
-}
-
-export function normalizeConversationHistory(history = [], maxMessages = 12) {
-  const valid = (history || [])
-    .filter((m) => m && (m.role === 'user' || m.role === 'model') && String(m.text || '').trim())
-    .map((m) => ({
-      role: m.role,
-      text: String(m.text).trim()
-    }))
-
-  let sliced = valid.slice(-maxMessages)
-  while (sliced.length > 0 && sliced[0].role !== 'user') {
-    sliced = sliced.slice(1)
+export async function callServerAiProxy({ mode, payload = {}, fetchFn = globalThis.fetch }) {
+  if (typeof fetchFn !== 'function') {
+    throw new Error('この環境では通信機能（fetch）を利用できません。')
   }
 
-  const merged = []
-  sliced.forEach((m) => {
-    const prev = merged[merged.length - 1]
-    if (prev && prev.role === m.role) {
-      prev.text = `${prev.text}\n${m.text}`
-    } else {
-      merged.push({ ...m })
-    }
-  })
-  return merged
-}
-
-export function buildGeminiRequestBody({ systemInstruction, promptText, messages }) {
-  const contents =
-    Array.isArray(messages) && messages.length > 0
-      ? messages.map((m) => ({
-          role: m.role === 'model' ? 'model' : 'user',
-          parts: [{ text: String(m.text || '').trim() }]
-        }))
-      : [
-          {
-            role: 'user',
-            parts: [{ text: promptText }]
-          }
-        ]
-
-  return {
-    system_instruction: {
-      parts: [{ text: systemInstruction }]
-    },
-    contents
+  let response
+  try {
+    response = await fetchFn(AI_PROXY_GENERATE_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ mode, ...payload })
+    })
+  } catch {
+    throw new Error('インターネットに接続できないため、AIにお問い合わせできませんでした。接続をご確認ください。')
   }
+
+  let data = null
+  try {
+    data = await response.json()
+  } catch {
+    data = null
+  }
+
+  if (!response.ok || !data?.ok) {
+    throw new Error(data?.error || classifyGeminiError(response.status))
+  }
+
+  const text = String(data.text || '').trim()
+  if (!text) {
+    throw new Error('AIからの返答が空でした。別の言葉でもう一度お試しください。')
+  }
+  return text
 }
 
 export async function callGeminiGenerateContent({
@@ -306,24 +319,23 @@ export async function callGeminiGenerateContent({
   return text
 }
 
-const SENIOR_ADVISOR_SYSTEM = [
-  'あなたは高齢者向け終活サポートアプリ「終活みちしるべ」のやさしい案内役です。',
-  '以下のルールを必ず守ってお答えください。',
-  '1. カタカナの専門用語やIT用語は使わず、誰にでもわかるやさしい日本語で答えてください。',
-  '2. 一度にたくさんの情報を書かず、3〜5文ほどの短い文章で分かりやすくまとめてください。',
-  '3. 安心感を与え、まずは小さな一歩（今できる簡単なこと）を1つだけ提案してください。',
-  '4. 暗証番号やパスワードそのものを紙に書かないよう注意が必要な話題では、安全への配慮を添えてください。',
-  '5. 法律・税務・医療の個別判断が必要な内容では、専門の窓口（法テラス、国民生活センター、かかりつけ医など）への相談をやさしく案内してください。'
-].join('\n')
-
 export async function askGeminiSupport({
   apiKey,
+  useServerProxy = false,
   question,
   history = [],
   contextSummary = '',
   fetchFn
 }) {
   const q = String(question || '').trim()
+  if (useServerProxy) {
+    return callServerAiProxy({
+      mode: 'support',
+      payload: { question: q, history, contextSummary },
+      fetchFn
+    })
+  }
+
   const systemInstruction = contextSummary
     ? `${SENIOR_ADVISOR_SYSTEM}\n\n【現在の画面状況】\n${contextSummary}`
     : SENIOR_ADVISOR_SYSTEM
@@ -338,94 +350,98 @@ export async function askGeminiSupport({
   })
 }
 
-export async function draftMemoryFromNote({ apiKey, category, title, rawText, fetchFn }) {
-  const systemInstruction = [
-    'あなたはご年配の方の思い出書きをお手伝いする、あたたかい文章の代筆役です。',
-    'ご本人が入力した短いメモや話し言葉をもとに、ご本人の一人称（「私」など自然な語り口）で、読みやすく温かい思い出の文章を3〜4文に整えてください。',
-    '事実を勝手に付け足さず、元のメモにある内容だけを大切に膨らませてください。説明や前置きは書かず、整えた文章だけを返してください。'
-  ].join('\n')
-
-  const promptText = [
-    `テーマ：${category || '思い出'}`,
-    title ? `タイトル：${title}` : '',
-    `元のメモ：\n${String(rawText || '').trim()}`
-  ]
-    .filter(Boolean)
-    .join('\n')
-
-  return callGeminiGenerateContent({
-    apiKey,
-    systemInstruction,
-    promptText,
-    fetchFn
-  })
-}
-
-export async function draftFamilyMessage({ apiKey, wishText, nextItemTitle, fetchFn }) {
-  const systemInstruction = [
-    'あなたはご年配の方がご家族へ気持ちや相談を伝えるときの、やさしい文章づくりの手伝い役です。',
-    '家族を心配させず、あたたかく前向きに切り出せる相談メッセージを2〜3文で作成してください。',
-    '前置きや注釈は書かず、そのまま家族に伝えられるメッセージ本文だけを返してください。'
-  ].join('\n')
-
-  const promptText = [
-    `いま取り組んでいる準備：${nextItemTitle || '終活の準備'}`,
-    `区切りの楽しみ・ごほうび目標：${wishText || '家族みんなで食事やお祝いをする'}`,
-    '上記を踏まえて、家族へ気軽に相談を切り出す短いメッセージを作ってください。'
-  ].join('\n')
-
-  return callGeminiGenerateContent({
-    apiKey,
-    systemInstruction,
-    promptText,
-    fetchFn
-  })
-}
-
-export async function summarizeFamilyTalkNote({ apiKey, rawNote, fetchFn }) {
-  const systemInstruction = [
-    'あなたは家族との話し合いメモを整理するお手伝い役です。',
-    '入力された短いメモや話し言葉をもとに、以下の3つの行形式だけで返してください。前置きや記号の装飾は不要です。',
-    '決まったこと：ここに決まったこと（なければ空欄）',
-    '保留：ここに次回話すこと・保留事項（なければ空欄）',
-    'メモ：ここに補足メモや感想'
-  ].join('\n')
-
-  const raw = await callGeminiGenerateContent({
-    apiKey,
-    systemInstruction,
-    promptText: `元のメモ：\n${String(rawNote || '').trim()}`,
-    fetchFn
-  })
-
-  const lines = raw.split(/\r?\n/)
-  let decided = ''
-  let pending = ''
-  let memo = ''
-
-  lines.forEach((line) => {
-    const clean = line.trim()
-    if (clean.startsWith('決まったこと：') || clean.startsWith('決まったこと:')) {
-      decided = clean.replace(/^決まったこと[：:]/, '').trim()
-    } else if (clean.startsWith('保留：') || clean.startsWith('保留:')) {
-      pending = clean.replace(/^保留[：:]/, '').trim()
-    } else if (clean.startsWith('メモ：') || clean.startsWith('メモ:')) {
-      memo = clean.replace(/^メモ[：:]/, '').trim()
-    }
-  })
-
-  if (!decided && !pending && !memo) {
-    memo = raw.trim()
+export async function draftMemoryFromNote({
+  apiKey,
+  useServerProxy = false,
+  category,
+  title,
+  rawText,
+  fetchFn
+}) {
+  if (useServerProxy) {
+    return callServerAiProxy({
+      mode: 'draft_memory',
+      payload: { category, title, rawText },
+      fetchFn
+    })
   }
 
-  return { decided, pending, memo }
-}
-
-export async function testGeminiConnection(apiKey, fetchFn) {
+  const { systemInstruction, promptText } = buildMemoryDraftPrompt({ category, title, rawText })
   return callGeminiGenerateContent({
     apiKey,
+    systemInstruction,
+    promptText,
+    fetchFn
+  })
+}
+
+export async function draftFamilyMessage({
+  apiKey,
+  useServerProxy = false,
+  wishText,
+  nextItemTitle,
+  fetchFn
+}) {
+  if (useServerProxy) {
+    return callServerAiProxy({
+      mode: 'draft_family',
+      payload: { wishText, nextItemTitle },
+      fetchFn
+    })
+  }
+
+  const { systemInstruction, promptText } = buildFamilyMessagePrompt({ wishText, nextItemTitle })
+  return callGeminiGenerateContent({
+    apiKey,
+    systemInstruction,
+    promptText,
+    fetchFn
+  })
+}
+
+export async function summarizeFamilyTalkNote({
+  apiKey,
+  useServerProxy = false,
+  rawNote,
+  fetchFn
+}) {
+  const raw = useServerProxy
+    ? await callServerAiProxy({
+        mode: 'summarize_talk',
+        payload: { rawNote },
+        fetchFn
+      })
+    : await (() => {
+        const { systemInstruction, promptText } = buildFamilyTalkSummaryPrompt({ rawNote })
+        return callGeminiGenerateContent({
+          apiKey,
+          systemInstruction,
+          promptText,
+          fetchFn
+        })
+      })()
+
+  return parseFamilyTalkSummary(raw)
+}
+
+export async function testGeminiConnection(arg, fetchFn) {
+  const opts = typeof arg === 'object' && arg !== null
+    ? arg
+    : { apiKey: arg, useServerProxy: false, fetchFn }
+
+  const targetFetch = opts.fetchFn || fetchFn
+  if (opts.useServerProxy) {
+    return callServerAiProxy({
+      mode: 'test',
+      payload: {},
+      fetchFn: targetFetch
+    })
+  }
+
+  return callGeminiGenerateContent({
+    apiKey: opts.apiKey,
     systemInstruction: '簡潔に「接続できました」とだけ日本語で答えてください。',
     promptText: '接続テスト',
-    fetchFn
+    fetchFn: targetFetch
   })
 }

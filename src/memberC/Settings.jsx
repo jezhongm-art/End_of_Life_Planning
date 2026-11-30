@@ -2,7 +2,10 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
+import { UnsavedChangesDialog } from '../shared/components/UnsavedChangesDialog'
 import { GEMINI_MODEL, testGeminiConnection } from '../shared/utils/geminiClient'
+import { hasUnsavedSettingsChanges } from '../shared/utils/unsavedChanges'
+import { useUnsavedChangesGuard } from '../shared/utils/useUnsavedChangesGuard'
 
 const TEXT_SIZE_OPTIONS = [
   { id: '1', label: '標準（17px）' },
@@ -10,11 +13,89 @@ const TEXT_SIZE_OPTIONS = [
   { id: '3', label: '特大（21.5px）' }
 ]
 
+function PersonalApiKeyForm({
+  apiKey,
+  apiKeyInput,
+  setApiKeyInput,
+  showApiKey,
+  setShowApiKey,
+  testingKey,
+  hasPersonalApiKey,
+  onSave,
+  onTest,
+  onClear,
+  isAdvanced = false
+}) {
+  return (
+    <form onSubmit={onSave} style={{ marginTop: isAdvanced ? 0 : '.7rem' }}>
+      {isAdvanced && (
+        <label
+          htmlFor="settings-apikey-input"
+          className="card-sub"
+          style={{ fontWeight: 700, display: 'block', marginBottom: '.4rem' }}
+        >
+          個人のGemini APIキー
+        </label>
+      )}
+
+      <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
+        <input
+          id="settings-apikey-input"
+          type={showApiKey ? 'text' : 'password'}
+          className="input"
+          style={{ flex: 1 }}
+          value={apiKeyInput}
+          onChange={(e) => setApiKeyInput(e.target.value)}
+          placeholder="Google AI Studio の APIキーを入力"
+          autoComplete="off"
+        />
+        <button
+          type="button"
+          className="btn btn-ghost btn-small"
+          onClick={() => setShowApiKey((v) => !v)}
+          aria-pressed={showApiKey}
+        >
+          {showApiKey ? '隠す' : '表示'}
+        </button>
+      </div>
+
+      <div className="btn-row" style={{ marginTop: '.75rem' }}>
+        <button type="submit" className="btn btn-primary">
+          キーを保存する
+        </button>
+        <button
+          type="button"
+          className="btn btn-sub"
+          disabled={testingKey || (!apiKeyInput.trim() && !apiKey)}
+          onClick={onTest}
+        >
+          {testingKey ? '確認中…' : '接続を確かめる'}
+        </button>
+      </div>
+
+      {hasPersonalApiKey && (
+        <div style={{ marginTop: '.55rem' }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-block btn-small"
+            style={{ color: 'var(--rose)' }}
+            onClick={onClear}
+          >
+            {isAdvanced ? '保存済みの個人キーを消去する' : '保存済みのキーを消去する'}
+          </button>
+        </div>
+      )}
+    </form>
+  )
+}
+
 export default function Settings() {
   const navigate = useNavigate()
   const {
     state,
     apiKey,
+    hasPersonalApiKey,
+    serverAiAvailable,
     hasApiKey,
     saveApiKey,
     removeApiKey,
@@ -28,7 +109,7 @@ export default function Settings() {
   const [apiKeyInput, setApiKeyInput] = useState(apiKey || '')
   const [showApiKey, setShowApiKey] = useState(false)
   const [testingKey, setTestingKey] = useState(false)
-  const [testResult, setTestResult] = useState(null) // { ok: boolean, message: string }
+  const [testResult, setTestResult] = useState(null)
 
   const [showResetConfirm, setShowResetConfirm] = useState(false)
   const [showSampleConfirm, setShowSampleConfirm] = useState(false)
@@ -44,6 +125,14 @@ export default function Settings() {
     setApiKeyInput(apiKey || '')
   }, [apiKey])
 
+  const isDirty = hasUnsavedSettingsChanges({
+    nameInput,
+    savedName: state.name,
+    apiKeyInput,
+    savedApiKey: apiKey
+  })
+  const guard = useUnsavedChangesGuard(isDirty)
+
   const handleSaveName = (e) => {
     e.preventDefault()
     updateSettings({ name: nameInput.trim() }, 'お名前を保存しました')
@@ -57,17 +146,20 @@ export default function Settings() {
 
   const handleTestApiKey = async () => {
     const keyToTest = apiKeyInput.trim() || apiKey
-    if (!keyToTest) {
+    const shouldUseServerProxy = serverAiAvailable && !keyToTest
+    if (!keyToTest && !shouldUseServerProxy) {
       setTestResult({ ok: false, message: '先にAPIキーをご入力ください。' })
       return
     }
     setTestingKey(true)
     setTestResult(null)
     try {
-      await testGeminiConnection(keyToTest)
+      await testGeminiConnection({ apiKey: keyToTest, useServerProxy: shouldUseServerProxy })
       setTestResult({
         ok: true,
-        message: `AI（${GEMINI_MODEL}）との接続に成功しました。このままご利用いただけます。`
+        message: shouldUseServerProxy
+          ? `サーバー連携でAI（${GEMINI_MODEL}）との接続に成功しました。このままご利用いただけます。`
+          : `AI（${GEMINI_MODEL}）との接続に成功しました。このままご利用いただけます。`
       })
     } catch (err) {
       setTestResult({
@@ -86,6 +178,7 @@ export default function Settings() {
   }
 
   const handleReset = () => {
+    guard.allowNextNavigation()
     resetAllData()
     setShowResetConfirm(false)
     navigate('/')
@@ -152,71 +245,78 @@ export default function Settings() {
         </div>
       </section>
 
-      {/* AI相談機能（Gemini APIキー設定） */}
+      {/* AI相談機能（Gemini） */}
       <section className="card" style={{ marginTop: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.5rem', flexWrap: 'wrap' }}>
           <h3 className="card-title" style={{ fontSize: '1.04rem' }}>
-            <label htmlFor="settings-apikey-input">AI相談機能（Gemini）のキー設定</label>
+            {serverAiAvailable ? (
+              'AI相談機能（Gemini）'
+            ) : (
+              <label htmlFor="settings-apikey-input">AI相談機能（Gemini）のキー設定</label>
+            )}
           </h3>
           <span className={`st ${hasApiKey ? 's-done' : 's-notyet'}`}>
             <span className="mk" aria-hidden="true">{hasApiKey ? '✓' : '○'}</span>
-            {hasApiKey ? '設定済み' : '未設定'}
+            {serverAiAvailable && !hasPersonalApiKey
+              ? '設定不要・利用可'
+              : hasApiKey
+                ? '設定済み'
+                : '未設定'}
           </span>
         </div>
 
         <p className="card-sub">
-          右下の「困ったら聞く」や文章の整え機能を使うためのキー（モデル：{GEMINI_MODEL}）を設定します。
+          {serverAiAvailable
+            ? `右下の「困ったら聞く」や文章の整え機能を、そのまま安全にご利用いただけます（キーの入力は不要です／モデル：${GEMINI_MODEL}）。`
+            : `右下の「困ったら聞く」や文章の整え機能を使うためのキー（モデル：${GEMINI_MODEL}）を設定します。`}
         </p>
 
-        <form onSubmit={handleSaveApiKey} style={{ marginTop: '.7rem' }}>
-          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
-            <input
-              id="settings-apikey-input"
-              type={showApiKey ? 'text' : 'password'}
-              className="input"
-              style={{ flex: 1 }}
-              value={apiKeyInput}
-              onChange={(e) => setApiKeyInput(e.target.value)}
-              placeholder="Google AI Studio の APIキーを入力"
-              autoComplete="off"
-            />
+        {serverAiAvailable && (
+          <div style={{ marginTop: '.75rem' }}>
             <button
               type="button"
-              className="btn btn-ghost btn-small"
-              onClick={() => setShowApiKey((v) => !v)}
-              aria-pressed={showApiKey}
-            >
-              {showApiKey ? '隠す' : '表示'}
-            </button>
-          </div>
-
-          <div className="btn-row" style={{ marginTop: '.75rem' }}>
-            <button type="submit" className="btn btn-primary">
-              キーを保存する
-            </button>
-            <button
-              type="button"
-              className="btn btn-sub"
-              disabled={testingKey || (!apiKeyInput.trim() && !apiKey)}
+              className="btn btn-sub btn-block"
+              disabled={testingKey}
               onClick={handleTestApiKey}
             >
-              {testingKey ? '確認中…' : '接続を確かめる'}
+              {testingKey ? '確認中…' : 'AIの接続を確かめる'}
             </button>
           </div>
+        )}
 
-          {hasApiKey && (
-            <div style={{ marginTop: '.55rem' }}>
-              <button
-                type="button"
-                className="btn btn-ghost btn-block btn-small"
-                style={{ color: 'var(--rose)' }}
-                onClick={handleClearApiKey}
-              >
-                保存済みのキーを消去する
-              </button>
+        {serverAiAvailable ? (
+          <details className="acc" style={{ marginTop: '.85rem' }}>
+            <summary>ご自身のAPIキーを使いたい場合（通常は不要です）</summary>
+            <div className="acc-body">
+              <PersonalApiKeyForm
+                apiKey={apiKey}
+                apiKeyInput={apiKeyInput}
+                setApiKeyInput={setApiKeyInput}
+                showApiKey={showApiKey}
+                setShowApiKey={setShowApiKey}
+                testingKey={testingKey}
+                hasPersonalApiKey={hasPersonalApiKey}
+                onSave={handleSaveApiKey}
+                onTest={handleTestApiKey}
+                onClear={handleClearApiKey}
+                isAdvanced
+              />
             </div>
-          )}
-        </form>
+          </details>
+        ) : (
+          <PersonalApiKeyForm
+            apiKey={apiKey}
+            apiKeyInput={apiKeyInput}
+            setApiKeyInput={setApiKeyInput}
+            showApiKey={showApiKey}
+            setShowApiKey={setShowApiKey}
+            testingKey={testingKey}
+            hasPersonalApiKey={hasPersonalApiKey}
+            onSave={handleSaveApiKey}
+            onTest={handleTestApiKey}
+            onClear={handleClearApiKey}
+          />
+        )}
 
         {testResult && (
           <p
@@ -236,7 +336,9 @@ export default function Settings() {
         )}
 
         <p className="note" style={{ fontSize: '.82rem', marginTop: '.7rem' }}>
-          ※ キーはこの端末のブラウザ内だけに保存され、GoogleのGemini API以外には送信されません。共有パソコンをお使いの場合は、利用後に「保存済みのキーを消去する」を押してください（可能であればGoogle AI Studio側でも利用上限や接続先制限の設定をおすすめします）。
+          {serverAiAvailable
+            ? '※ 質問内容はお答えの作成にのみ使用され、この端末やサーバーに第三者が閲覧できる形で保存されることはありません。'
+            : '※ キーはこの端末のブラウザ内だけに保存され、GoogleのGemini API以外には送信されません。共有パソコンをお使いの場合は、利用後に「保存済みのキーを消去する」を押してください（可能であればGoogle AI Studio側でも利用上限や接続先制限の設定をおすすめします）。'}
         </p>
       </section>
 
@@ -342,6 +444,8 @@ export default function Settings() {
           </button>
         </div>
       </AccessibleDialog>
+
+      <UnsavedChangesDialog {...guard.dialogProps} />
     </div>
   )
 }

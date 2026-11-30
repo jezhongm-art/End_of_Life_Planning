@@ -3,12 +3,16 @@ import { useApp } from '../shared/context/AppContext'
 import { WISH_PRESETS } from '../shared/wishes'
 import { Icon } from '../shared/components/SvgIcons'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
+import { hasUnsavedWishChanges } from '../shared/utils/unsavedChanges'
+import { useUnsavedChangesGuard } from '../shared/utils/useUnsavedChangesGuard'
+import { UnsavedChangesDialog } from '../shared/components/UnsavedChangesDialog'
 
 export default function WishList() {
   const { state, addWish, toggleWish, setRewardWish, deleteWish } = useApp()
   const [inputText, setInputText] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
   const cancelRef = useRef(null)
+  const guard = useUnsavedChangesGuard(hasUnsavedWishChanges({ inputText }))
 
   const handleAddCustom = (e) => {
     e.preventDefault()
@@ -209,6 +213,8 @@ export default function WishList() {
           </button>
         </div>
       </AccessibleDialog>
+
+      <UnsavedChangesDialog {...guard.dialogProps} />
     </div>
   )
 }

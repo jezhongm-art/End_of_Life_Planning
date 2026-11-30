@@ -14,7 +14,7 @@ const FOLLOW_UP_CHIPS = [
 export function AiHelpWidget() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { state, apiKey, hasApiKey, toast } = useApp()
+  const { state, apiKey, hasApiKey, useServerProxy, toast } = useApp()
 
   const [isOpen, setIsOpen] = useState(false)
   const [questionInput, setQuestionInput] = useState('')
@@ -95,6 +95,7 @@ export function AiHelpWidget() {
     try {
       const answer = await askGeminiSupport({
         apiKey,
+        useServerProxy,
         question: q,
         history: previousMessages,
         contextSummary: supportCtx.contextSummary

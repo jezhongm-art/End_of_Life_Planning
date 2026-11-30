@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  AI_PROXY_GENERATE_ENDPOINT,
+  AI_PROXY_STATUS_ENDPOINT,
   API_KEY_STORAGE_KEY,
   GEMINI_ENDPOINT,
   GEMINI_MODEL,
   askGeminiSupport,
   buildGeminiRequestBody,
+  checkServerAiStatus,
   classifyGeminiError,
   clearStoredApiKey,
   draftMemoryFromNote,
@@ -188,4 +191,52 @@ test('会話履歴を引き継いでマルチターン相談でき、先頭がus
     ['user', 'model', 'user']
   )
   assert.equal(sentBody.contents[2].parts[0].text, '銀行に行かなくてもできますか？')
+})
+
+test('サーバーAIステータス確認：HTMLフォールバック時はfalse、Workers JSON時はtrueを返す', async () => {
+  const htmlFallbackFetch = async () =>
+    new Response('<!DOCTYPE html><html></html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' }
+    })
+  const htmlStatus = await checkServerAiStatus(htmlFallbackFetch)
+  assert.equal(htmlStatus.available, false)
+
+  let statusUrl = ''
+  const workerStatusFetch = async (url) => {
+    statusUrl = url
+    return new Response(
+      JSON.stringify({ ok: true, available: true, model: GEMINI_MODEL }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )
+  }
+  const workerStatus = await checkServerAiStatus(workerStatusFetch)
+  assert.equal(statusUrl, AI_PROXY_STATUS_ENDPOINT)
+  assert.equal(workerStatus.available, true)
+})
+
+test('useServerProxy=true のときはAPIキーなしで /api/ai/generate へ送信する', async () => {
+  let calledUrl = ''
+  let calledOptions = null
+  const mockProxyFetch = async (url, options) => {
+    calledUrl = url
+    calledOptions = options
+    return new Response(
+      JSON.stringify({ ok: true, text: 'まずは1つだけ書き出してみましょう。' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )
+  }
+
+  const answer = await askGeminiSupport({
+    useServerProxy: true,
+    question: 'どこから始めればいいですか？',
+    contextSummary: '終活の準備全般',
+    fetchFn: mockProxyFetch
+  })
+
+  assert.equal(calledUrl, AI_PROXY_GENERATE_ENDPOINT)
+  assert.equal(calledOptions.headers['x-goog-api-key'], undefined)
+  const sent = JSON.parse(calledOptions.body)
+  assert.equal(sent.mode, 'support')
+  assert.ok(answer.includes('書き出してみましょう'))
 })

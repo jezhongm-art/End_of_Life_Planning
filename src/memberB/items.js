@@ -7,6 +7,113 @@ export const STATE = {
 
 export const STATE_ORDER = ["notyet", "doing", "done"]
 
+/* ---------- 公的相談先マスタ（直URL・電話番号・受付時間・迷子防止補足） ---------- */
+export const PUBLIC_CONTACTS = {
+  chiikiHoukatsu: {
+    t: "地域包括支援センター（お住まいの市区町村窓口）",
+    s: "高齢者の暮らし・介護・見守り・生活支援の総合相談",
+    u: "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/hukushi_kaigo/kaigo_koureisha/chiiki-houkatsu/",
+    tel: null,
+    telText: "お住まいの市区町村役場（高齢者福祉課など）へお電話ください",
+    hours: "おおむね平日 8:30〜17:15（市区町村により異なります）",
+    note: "全国共通番号がないため、市役所・区役所・町村役場の代表番号に「地域包括支援センターを教えてください」とお尋ねいただくのが確実です。"
+  },
+  acp: {
+    t: "厚生労働省｜人生会議（ACP）・医療と介護の相談",
+    s: "これからの治療や療養の希望を考える公的案内",
+    u: "https://www.mhlw.go.jp/acp-jinseikaigi/",
+    tel: null,
+    telText: "まずはかかりつけ医・地域包括支援センターへご相談ください",
+    hours: "かかりつけ病院・市区町村窓口の受付時間に準じます",
+    note: "医療や介護の具体的なご希望は、かかりつけのお医者さんや看護師、地域の相談窓口と話し合いながら決めることができます。"
+  },
+  houterasu: {
+    t: "法テラス（日本司法支援センター）",
+    s: "相続・遺言・任意後見・死後事務委任などの法制度や相談先を案内",
+    u: "https://www.houterasu.or.jp/",
+    tel: "0570-078374",
+    telText: "0570-078374（おなやみなし）",
+    altTel: "03-6745-5600",
+    altTelText: "03-6745-5600（IP電話などから）",
+    hours: "平日 9:00〜21:00 / 土曜 9:00〜17:00（日祝・年末年始休）",
+    note: "相談案内は無料です（通話料のみ自己負担）。内容に応じて弁護士会や地方公共団体などの適切な窓口を案内してもらえます。"
+  },
+  souzokutouki: {
+    t: "法務省｜不動産登記・相続登記の申請義務化",
+    s: "持ち家や土地の名義変更・相続登記の制度を確認する",
+    u: "https://www.moj.go.jp/MINJI/souzokutouki-gimuka/",
+    tel: null,
+    telText: "手続きの書き方・内容のご相談は法テラス（0570-078374）等へ",
+    hours: "法務局の開庁時間は平日 8:30〜17:15（手続案内は要予約の場合あり）",
+    note: "登記手続きの一般的な仕組みは公式案内で確認でき、名義や分け方で迷う場合は法テラスや司法書士会へ相談できます。"
+  },
+  jihiYuigon: {
+    t: "法務省｜自筆証書遺言書保管制度",
+    s: "自分で書いた遺言書を法務局に安全に預ける国の制度",
+    u: "https://www.moj.go.jp/MINJI/minji03_00051.html",
+    tel: null,
+    telText: "書き方・内容のご相談は法テラス（0570-078374）等へ",
+    hours: "保管申請はお近くの遺言書保管所（法務局）で事前予約制",
+    note: "法務局の窓口では遺言書の内容や書き方の相談には応じられません。内容について迷う場合は事前に法テラス・弁護士・司法書士等へご相談ください。"
+  },
+  nenkin: {
+    t: "日本年金機構（ねんきんダイヤル）",
+    s: "年金の加入記録や受け取りに関する一般的な相談",
+    u: "https://www.nenkin.go.jp/",
+    tel: "0570-05-1165",
+    telText: "0570-05-1165（ナビダイヤル）",
+    altTel: "03-6700-1165",
+    altTelText: "03-6700-1165（050電話などから）",
+    hours: "月 8:30〜19:00 / 火〜金 8:30〜17:15 / 第2土曜 9:30〜16:00（祝日・年末年始等除く）",
+    note: "お電話の際は、基礎年金番号がわかる書類（年金手帳やねんきん定期便など）を手元に用意するとスムーズです。"
+  },
+  jili: {
+    t: "生命保険文化センター（生命保険に関する相談）",
+    s: "生命保険の仕組みや見直しに関する公正・中立な一般相談",
+    u: "https://www.jili.or.jp/",
+    tel: "03-5220-8520",
+    telText: "03-5220-8520（相談専用直通）",
+    hours: "平日 9:30〜16:00（祝日・年末年始休）",
+    note: "相談は無料（通話料は自己負担）です。ご加入中の個別契約の確認や変更は、各保険会社の窓口へお問い合わせください。"
+  },
+  kokusen: {
+    t: "国民生活センター（消費者ホットライン）",
+    s: "契約の解約・定期購入・葬儀や整理業者のトラブル相談",
+    u: "https://www.kokusen.go.jp/map/index.html",
+    tel: "188",
+    telText: "188（局番なし・いやや！泣き寝入り）",
+    hours: "平日：地域の消費生活センター時間 / 土日祝 10:00〜16:00（年末年始等除く）",
+    note: "局番なしで「188」へかけると、お住まいの地域の相談窓口につながります（通話料は自己負担）。"
+  },
+  digitalSupport: {
+    t: "総務省｜高齢者等のデジタル活用支援",
+    s: "スマホやネット操作を地域の講習会・窓口で学ぶ",
+    u: "https://www.soumu.go.jp/menu_seisaku/ict/accessibility/index.html",
+    tel: null,
+    telText: "ご契約中の携帯ショップや市区町村のスマホ教室をご活用ください",
+    hours: "各開催窓口・自治体により異なります",
+    note: "携帯ショップの店頭教室や公民館などで、操作の基本を無料で聞ける講習会が開かれています。"
+  },
+  envPet: {
+    t: "環境省｜高齢ペットとシルバー世代の備え",
+    s: "ペットと暮らすシニア世代向けの心構え・備えの資料",
+    u: "https://www.env.go.jp/nature/dobutsu/aigo/2_data/pamph/r0109/index.html",
+    tel: null,
+    telText: "具体的な引き継ぎ相談はお住まいの自治体窓口や専門家へ",
+    hours: "ホームページで資料（パンフレット）をご覧いただけます",
+    note: "遺産からの飼育費用手当て（負担付遺贈など）については法テラス（0570-078374）等にも相談できます。"
+  },
+  jpcPet: {
+    t: "日本愛玩動物協会（お問い合わせ窓口）",
+    s: "動物愛護・適正飼養の普及啓発情報",
+    u: "https://www.jpc.or.jp/",
+    tel: "03-3355-7855",
+    telText: "03-3355-7855（協会代表）",
+    hours: "平日 10:00〜16:00（祝日休）",
+    note: "※個別のペットのしつけや引き取り相談専用の窓口ではありません。預け先の法的手続きなどは自治体や法テラス等をご利用ください。"
+  }
+}
+
 /* ---------- 終活の準備項目（全12項目） ---------- */
 export const ITEMS = [
   {
@@ -26,9 +133,7 @@ export const ITEMS = [
         "親しい友人には「どこまで知らせてほしいか」も添えておくと家族が迷いません。",
         "ひとり暮らしの方は、自治体や地域包括支援センターの窓口番号も書いておきましょう。"
       ],
-      links: [
-        { t: "厚生労働省｜地域包括支援センターについて", s: "地域の相談窓口を知る", u: "https://www.mhlw.go.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.chiikiHoukatsu]
     }
   },
   {
@@ -49,9 +154,7 @@ export const ITEMS = [
         "かかりつけ医に相談すると、選択肢が分かりやすくなります。",
         "話し合った日を記録しておくと、あとで見直せます。"
       ],
-      links: [
-        { t: "厚生労働省｜人生会議（ACP）・介護", s: "公的な案内を見る", u: "https://www.mhlw.go.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.acp, PUBLIC_CONTACTS.chiikiHoukatsu]
     }
   },
   {
@@ -72,10 +175,7 @@ export const ITEMS = [
         "暗証番号・パスワードはメモに書かないでください。",
         "相続や手続きで迷うときは、専門窓口に相談できます。"
       ],
-      links: [
-        { t: "法務省｜相続の手続き", s: "国の案内を見る", u: "https://www.moj.go.jp/" },
-        { t: "法テラス（日本司法支援センター）", s: "相談先を調べる", u: "https://www.houterasu.or.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.houterasu, PUBLIC_CONTACTS.souzokutouki]
     }
   },
   {
@@ -96,9 +196,7 @@ export const ITEMS = [
         "賃貸は契約の更新時期・管理会社の連絡先を控えましょう。",
         "施設にお住まいの場合は、入居契約書や身元保証の連絡先をまとめておきます。"
       ],
-      links: [
-        { t: "法務省｜不動産の登記", s: "登記・相続登記の制度を見る", u: "https://www.moj.go.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.souzokutouki, PUBLIC_CONTACTS.houterasu]
     }
   },
   {
@@ -119,10 +217,7 @@ export const ITEMS = [
         "受取人が古いままになっていないか確認します。",
         "年金の記録はねんきんネットでも確認できます。"
       ],
-      links: [
-        { t: "日本年金機構", s: "年金の記録を確認する", u: "https://www.nenkin.go.jp/" },
-        { t: "生命保険文化センター", s: "保険の基礎を調べる", u: "https://www.jili.or.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.nenkin, PUBLIC_CONTACTS.jili]
     }
   },
   {
@@ -143,10 +238,7 @@ export const ITEMS = [
         "暗証番号やパスワードをメモに書くのは危険なため、会社名と手続き窓口だけ控えます。",
         "契約の解約で困ったときは、消費生活センターにも相談できます。"
       ],
-      links: [
-        { t: "国民生活センター（定期購入・契約の相談）", s: "相談窓口を調べる", u: "https://www.kokusen.go.jp/" },
-        { t: "総務省｜デジタル活用支援", s: "スマホやネットの相談先を見る", u: "https://www.soumu.go.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.kokusen, PUBLIC_CONTACTS.digitalSupport]
     }
   },
   {
@@ -166,10 +258,7 @@ export const ITEMS = [
         "自宅などの不動産は、複数人で共有すると後の手続きで困りやすいため引き継ぎ方を考えておきます。",
         "法務局の「自筆証書遺言書保管制度」や公証役場の公正証書遺言を利用すると紛失を防げます。"
       ],
-      links: [
-        { t: "法務省｜自筆証書遺言書保管制度", s: "国の保管制度を確認する", u: "https://www.moj.go.jp/" },
-        { t: "法テラス（日本司法支援センター）", s: "相続・遺言の相談先を調べる", u: "https://www.houterasu.or.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.jihiYuigon, PUBLIC_CONTACTS.houterasu]
     }
   },
   {
@@ -190,9 +279,7 @@ export const ITEMS = [
         "暗証番号やパスワードは書かないようにします。",
         "書き終えたら、保管場所だけは家族や信頼できる人に伝えます。"
       ],
-      links: [
-        { t: "法務省｜遺言・相続の制度", s: "国の制度を確認する", u: "https://www.moj.go.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.jihiYuigon, PUBLIC_CONTACTS.houterasu]
     }
   },
   {
@@ -213,10 +300,7 @@ export const ITEMS = [
         "おひとりさまや身寄りが近くにいない方は、地域包括支援センターや自治体の窓口に相談できます。",
         "話し合いの記録は「家族との話し合い」画面から残せます。"
       ],
-      links: [
-        { t: "法テラス（相談窓口案内）", s: "相談先を調べる", u: "https://www.houterasu.or.jp/" },
-        { t: "厚生労働省｜地域包括支援センター", s: "地域の相談先を知る", u: "https://www.mhlw.go.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.houterasu, PUBLIC_CONTACTS.chiikiHoukatsu]
     }
   },
   {
@@ -236,9 +320,7 @@ export const ITEMS = [
         "だいたいの予算感や希望の雰囲気を伝えると話しやすくなります。",
         "契約で迷う場合は消費生活センターに相談できます。"
       ],
-      links: [
-        { t: "国民生活センター", s: "相談窓口を調べる", u: "https://www.kokusen.go.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.kokusen]
     }
   },
   {
@@ -258,9 +340,7 @@ export const ITEMS = [
         "処分に迷うものは無理に捨てず、「残したい箱」を作って分けておけます。",
         "遺品整理や片付けの業者選びで迷うときは、自治体や消費生活センターに相談しましょう。"
       ],
-      links: [
-        { t: "国民生活センター（不用品回収・遺品整理の注意）", s: "トラブルを防ぐ情報を見る", u: "https://www.kokusen.go.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.kokusen]
     }
   },
   {
@@ -281,10 +361,7 @@ export const ITEMS = [
         "マイクロチップの登録情報やワクチン接種証明書の場所を控えておきます。",
         "飼育費用を遺産から遺贈する「負担付遺贈」などの相談も専門窓口で可能です。"
       ],
-      links: [
-        { t: "環境省｜ペットの適正飼養と終活", s: "国のガイドラインを見る", u: "https://www.env.go.jp/" },
-        { t: "日本愛玩動物協会", s: "ペットの飼育・終活の相談", u: "https://www.jpc.or.jp/" }
-      ]
+      links: [PUBLIC_CONTACTS.envPet, PUBLIC_CONTACTS.jpcPet, PUBLIC_CONTACTS.houterasu]
     }
   }
 ]

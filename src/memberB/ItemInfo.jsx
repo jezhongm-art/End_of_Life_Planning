@@ -6,6 +6,7 @@ import { getItemSurveyRecommendation } from '../memberC/rules'
 import { StatusBadge, StatusPicker } from './StatusBadge'
 import { Icon } from '../shared/components/SvgIcons'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
+import { ConsultationLinks } from '../shared/components/ConsultationLinks'
 
 export default function ItemInfo() {
   const [searchParams] = useSearchParams()
@@ -137,23 +138,8 @@ export default function ItemInfo() {
       {/* 公的相談先 */}
       <section className="card" style={{ marginTop: '1rem' }}>
         <h3 className="card-title">公的機関・公式相談先</h3>
-        <div style={{ marginTop: '.45rem' }}>
-          {item.guide.links.map((ln, idx) => (
-            <a
-              key={idx}
-              href={ln.u}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="linkrow"
-            >
-              <div>
-                <span className="lr-t">{ln.t}</span>
-                <span className="lr-s">{ln.s}</span>
-              </div>
-              <Icon name="chev" stroke className="chev" />
-            </a>
-          ))}
-        </div>
+        <p className="card-sub">押すと電話番号や案内をご確認いただけます。</p>
+        <ConsultationLinks links={item.guide.links} />
       </section>
 
       {/* 状態の手動変更 */}

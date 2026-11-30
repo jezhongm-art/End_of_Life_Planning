@@ -98,7 +98,7 @@ export default function SurveyQuestions() {
           style={{ marginTop: '1rem' }}
           onClick={() => navigate('/survey')}
         >
-          アンケート案内に戻る
+          アンケート案内にもどる
         </button>
       </div>
     )
@@ -206,22 +206,19 @@ export default function SurveyQuestions() {
         total={flow.length}
         pct={progressInfo.pct}
       />
-      <p className="note" style={{ marginTop: '-.4rem', marginBottom: '.7rem', fontSize: '.82rem' }}>
-        ※ お答えに合わせて質問数が変わります（選んでから下の「{isLastQuestion ? '結果を見る' : '次の質問へ進む'}」を押してください）
-      </p>
 
       {/* 質問カード */}
-      <section className="card">
+      <section className="card survey-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
           <span
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '.35rem',
-              padding: '.2rem .65rem',
+              padding: '.18rem .6rem',
               borderRadius: '999px',
               background: 'var(--brand-tint)',
-              fontSize: '.84rem',
+              fontSize: '.82rem',
               fontWeight: 700,
               color: 'var(--brand-deep)'
             }}
@@ -232,7 +229,7 @@ export default function SurveyQuestions() {
           <button
             type="button"
             className="btn btn-ghost btn-small"
-            style={{ minHeight: '2.35rem', padding: '0 .75rem', fontSize: '.84rem' }}
+            style={{ minHeight: '2.25rem', padding: '0 .7rem', fontSize: '.82rem' }}
             onClick={handleToggleSpeak}
             aria-pressed={isSpeaking}
           >
@@ -245,13 +242,17 @@ export default function SurveyQuestions() {
           ref={questionHeadingRef}
           tabIndex={-1}
           className="qbig screen-focus"
-          style={{ marginTop: '.65rem' }}
+          style={{ marginTop: '.45rem' }}
         >
           {node.text}
         </h2>
 
+        <p style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--muted)', marginTop: '.42rem', marginBottom: '.05rem' }}>
+          ひとつお選びください
+        </p>
+
         {/* 選択肢（valueベースで選択状態を管理） */}
-        <div style={{ marginTop: '.8rem' }} role="group" aria-label={node.text}>
+        <div style={{ marginTop: '.2rem' }} role="group" aria-label={node.text}>
           {node.opts.map((opt) => {
             const isSelected = selectedValue === opt.value
             return (
@@ -272,7 +273,7 @@ export default function SurveyQuestions() {
         </div>
 
         {/* 確認してから進む主ボタン */}
-        <div style={{ marginTop: '1.1rem' }}>
+        <div style={{ marginTop: '.95rem' }}>
           <button
             type="button"
             className="btn btn-primary btn-block"
@@ -286,6 +287,10 @@ export default function SurveyQuestions() {
                 : '次の質問へ進む'}
           </button>
         </div>
+
+        <p className="note" style={{ marginTop: '.55rem', fontSize: '.8rem', textAlign: 'center' }}>
+          ※ お答えに合わせて質問数が変わります
+        </p>
       </section>
 
       {/* サブ操作ボタン */}

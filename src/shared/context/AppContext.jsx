@@ -15,6 +15,7 @@ import {
   sampleState
 } from '../utils/appLogic'
 import {
+  checkServerAiStatus,
   clearStoredApiKey,
   getStoredApiKey,
   saveStoredApiKey
@@ -88,9 +89,22 @@ export function AppProvider({ children }) {
 
   const latestStateRef = useRef(state)
   const [apiKey, setApiKey] = useState(() => getStoredApiKey())
+  const [serverAiAvailable, setServerAiAvailable] = useState(false)
   const [saveError, setSaveError] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
   const toastTimerRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    checkServerAiStatus().then((res) => {
+      if (active) {
+        setServerAiAvailable(Boolean(res?.available))
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     latestStateRef.current = state
@@ -492,10 +506,15 @@ export function AppProvider({ children }) {
 
   const calcProgress = () => computeHomeProgress(state)
 
+  const useServerProxy = serverAiAvailable && !apiKey
+
   const value = {
     state,
     apiKey,
-    hasApiKey: Boolean(apiKey),
+    hasPersonalApiKey: Boolean(apiKey),
+    serverAiAvailable,
+    useServerProxy,
+    hasApiKey: Boolean(apiKey) || serverAiAvailable,
     saveApiKey,
     removeApiKey,
     saveError,

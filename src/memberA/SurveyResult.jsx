@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
-import { ITEMS } from '../memberB/items'
+import { ITEMS, PUBLIC_CONTACTS } from '../memberB/items'
 import { pickPriorityItem, resolveLatestAnalysis } from '../memberC/rules'
 import { StatusBadge } from '../memberB/StatusBadge'
 import { Icon } from '../shared/components/SvgIcons'
+import { ConsultationLinks } from '../shared/components/ConsultationLinks'
 
 export default function SurveyResult() {
   const { state, getQuizStatus, setItemPriority } = useApp()
@@ -194,32 +195,7 @@ export default function SurveyResult() {
           <p className="card-sub">
             頼れるご家族が近くにいない場合でも、地域の窓口へ早めに相談しておくと、緊急時や手続きの備えを一緒に整えられます。お住まいの自治体の福祉・高齢者支援窓口もあわせてご活用ください。
           </p>
-          <div style={{ marginTop: '.6rem' }}>
-            <a
-              href="https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/hukushi_kaigo/kaigo_koureisha/chiiki-houkatsu/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="linkrow"
-            >
-              <div>
-                <span className="lr-t">地域包括支援センター（お住まいの市区町村窓口）</span>
-                <span className="lr-s">高齢者の暮らし・介護・見守り・生活支援の総合相談</span>
-              </div>
-              <Icon name="chev" stroke className="chev" />
-            </a>
-            <a
-              href="https://www.houterasu.or.jp/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="linkrow"
-            >
-              <div>
-                <span className="lr-t">法テラス（日本司法支援センター）</span>
-                <span className="lr-s">遺言書・任意後見・死後事務委任などの法律相談案内</span>
-              </div>
-              <Icon name="chev" stroke className="chev" />
-            </a>
-          </div>
+          <ConsultationLinks links={[PUBLIC_CONTACTS.chiikiHoukatsu, PUBLIC_CONTACTS.houterasu]} />
         </section>
       )}
 

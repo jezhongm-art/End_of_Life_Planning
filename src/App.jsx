@@ -1,5 +1,5 @@
 import React from 'react'
-import { Routes, Route, useLocation, Navigate } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { SvgSprite } from './shared/components/SvgIcons'
 import { Header } from './shared/components/Header'
 import { BottomNav } from './shared/components/BottomNav'
@@ -7,63 +7,43 @@ import { AiHelpWidget } from './shared/components/AiHelpWidget'
 import { ScrollToTop } from './shared/components/ScrollToTop'
 import { useApp } from './shared/context/AppContext'
 
-// ■ A担当の画面
-import Home from './memberA/Home'
-import Guide from './memberA/Guide'
-import SurveyTopics from './memberA/SurveyTopics'
-import SurveyQuestions from './memberA/SurveyQuestions'
-import SurveyResult from './memberA/SurveyResult'
-import WishList from './memberA/WishList'
-import More from './memberA/More'
-
-// ■ B担当の画面
-import ItemList from './memberB/ItemList'
-import ItemDetail from './memberB/ItemDetail'
-import ItemInfo from './memberB/ItemInfo'
-import Memories from './memberB/Memories'
-import FamilyTalk from './memberB/FamilyTalk'
-
-// ■ C担当の画面
-import Settings from './memberC/Settings'
+function getHeaderTitle(pathname) {
+  switch (pathname) {
+    case '/':
+      return null
+    case '/guide':
+      return 'アプリの使い方'
+    case '/survey':
+      return '生活状況アンケート'
+    case '/survey/q':
+      return 'アンケート'
+    case '/survey/result':
+      return 'アンケートの結果'
+    case '/items':
+      return '準備項目一覧'
+    case '/items/detail':
+      return '準備項目の詳細'
+    case '/items/info':
+      return 'くわしい案内'
+    case '/wishes':
+      return 'やってみたいこと'
+    case '/settings':
+      return '基本設定・管理'
+    case '/memories':
+      return '希望・思い出帳'
+    case '/family':
+      return '家族との話し合い'
+    case '/more':
+      return 'その他の機能'
+    default:
+      return null
+  }
+}
 
 export default function App() {
   const location = useLocation()
-  const { saveError, loadError, clearSaveError, clearLoadError, retrySave } = useApp()
-
-  // 画面ごとのヘッダータイトル定義
-  const getHeaderTitle = (pathname) => {
-    switch (pathname) {
-      case '/':
-        return null // ブランドロゴ表示
-      case '/guide':
-        return 'アプリの使い方'
-      case '/survey':
-        return '生活状況アンケート'
-      case '/survey/q':
-        return 'アンケート'
-      case '/survey/result':
-        return 'アンケートの結果'
-      case '/items':
-        return '準備項目一覧'
-      case '/items/detail':
-        return '準備項目の詳細'
-      case '/items/info':
-        return 'くわしい案内'
-      case '/wishes':
-        return 'やってみたいこと'
-      case '/settings':
-        return '基本設定・管理'
-      case '/memories':
-        return '希望・思い出帳'
-      case '/family':
-        return '家族との対話'
-      case '/more':
-        return 'その他の機能'
-      default:
-        return null
-    }
-  }
-
+  const { state, saveError, loadError, clearSaveError, clearLoadError, retrySave } = useApp()
+  const isInitialGuide = location.pathname === '/guide' && !state.seenGuide
   const title = getHeaderTitle(location.pathname)
 
   return (
@@ -74,9 +54,9 @@ export default function App() {
         メインコンテンツへ移動
       </a>
 
-      <div className="app">
+      <div className={`app ${isInitialGuide ? 'app-no-bottomnav' : ''}`.trim()}>
         <ScrollToTop />
-        <Header title={title} />
+        <Header title={title} showBack={isInitialGuide ? false : undefined} />
 
         {(loadError || saveError) && (
           <div
@@ -115,33 +95,12 @@ export default function App() {
         )}
 
         <main id="screen" tabIndex={-1} className="screen-focus">
-          <Routes>
-            {/* ■ A担当の画面 */}
-            <Route path="/" element={<Home />} />
-            <Route path="/guide" element={<Guide />} />
-            <Route path="/survey" element={<SurveyTopics />} />
-            <Route path="/survey/q" element={<SurveyQuestions />} />
-            <Route path="/survey/result" element={<SurveyResult />} />
-            <Route path="/wishes" element={<WishList />} />
-            <Route path="/more" element={<More />} />
-
-            {/* ■ B担当の画面 */}
-            <Route path="/items" element={<ItemList />} />
-            <Route path="/items/detail" element={<ItemDetail />} />
-            <Route path="/items/info" element={<ItemInfo />} />
-            <Route path="/memories" element={<Memories />} />
-            <Route path="/family" element={<FamilyTalk />} />
-
-            {/* ■ C担当の画面 */}
-            <Route path="/settings" element={<Settings />} />
-
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <Outlet />
         </main>
       </div>
 
       <AiHelpWidget />
-      <BottomNav />
+      {!isInitialGuide && <BottomNav />}
     </>
   )
 }

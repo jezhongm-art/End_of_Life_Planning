@@ -6,6 +6,9 @@ import { Icon } from '../shared/components/SvgIcons'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 import { draftFamilyMessage, summarizeFamilyTalkNote } from '../shared/utils/geminiClient'
 import { useSpeechInput } from '../shared/utils/useSpeechInput'
+import { hasUnsavedFamilyTalkChanges } from '../shared/utils/unsavedChanges'
+import { useUnsavedChangesGuard } from '../shared/utils/useUnsavedChangesGuard'
+import { UnsavedChangesDialog } from '../shared/components/UnsavedChangesDialog'
 
 const FAMILY_TABS = [
   { id: 'topics', label: '話題・相談練習' },
@@ -14,7 +17,7 @@ const FAMILY_TABS = [
 ]
 
 export default function FamilyTalk() {
-  const { state, apiKey, hasApiKey, calcProgress, addTalkLog, deleteTalkLog, updateRewardConsult, toast } = useApp()
+  const { state, apiKey, hasApiKey, useServerProxy, calcProgress, addTalkLog, deleteTalkLog, updateRewardConsult, toast } = useApp()
 
   const [activeTab, setActiveTab] = useState('topics') // topics | write | logs
   const [partner, setPartner] = useState('')
@@ -32,6 +35,34 @@ export default function FamilyTalk() {
   const consult = state.rewardConsult
   const progress = calcProgress()
 
+  const isDirty = hasUnsavedFamilyTalkChanges({
+    activeTab,
+    partner,
+    memo,
+    decided,
+    pending
+  })
+  const guard = useUnsavedChangesGuard(isDirty)
+
+  const switchTab = (nextTabId) => {
+    if (nextTabId === activeTab) return
+    const performSwitch = () => {
+      if (activeTab === 'write') {
+        setPartner('')
+        setDecided('')
+        setPending('')
+        setMemo('')
+      }
+      setActiveTab(nextTabId)
+      setAiError('')
+    }
+    if (activeTab === 'write') {
+      guard.runWithGuard(performSwitch)
+    } else {
+      performSwitch()
+    }
+  }
+
   const speechMemo = useSpeechInput({
     onResult: (transcript) => {
       setMemo((prev) => (prev ? `${prev}\n${transcript}` : transcript))
@@ -46,12 +77,12 @@ export default function FamilyTalk() {
     if (e.key === 'ArrowRight') {
       e.preventDefault()
       const next = FAMILY_TABS[(idx + 1) % FAMILY_TABS.length]
-      setActiveTab(next.id)
+      switchTab(next.id)
       document.getElementById(`family-tab-${next.id}`)?.focus()
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault()
       const prev = FAMILY_TABS[(idx - 1 + FAMILY_TABS.length) % FAMILY_TABS.length]
-      setActiveTab(prev.id)
+      switchTab(prev.id)
       document.getElementById(`family-tab-${prev.id}`)?.focus()
     }
   }
@@ -93,6 +124,7 @@ export default function FamilyTalk() {
     try {
       const drafted = await draftFamilyMessage({
         apiKey,
+        useServerProxy,
         wishText: targetWish,
         nextItemTitle: progress.nextItem?.title
       })
@@ -117,6 +149,7 @@ export default function FamilyTalk() {
     try {
       const res = await summarizeFamilyTalkNote({
         apiKey,
+        useServerProxy,
         rawNote: memo.trim()
       })
       if (res.decided) setDecided(res.decided)
@@ -174,7 +207,7 @@ export default function FamilyTalk() {
       <div
         className="segtabs segtabs-3"
         role="tablist"
-        aria-label="家族との対話メニュー"
+        aria-label="家族との話し合いメニュー"
       >
         {FAMILY_TABS.map((tab, idx) => {
           const isSelected = activeTab === tab.id
@@ -190,10 +223,7 @@ export default function FamilyTalk() {
               aria-selected={isSelected}
               tabIndex={isSelected ? 0 : -1}
               className={`segtab ${isSelected ? 'on' : ''}`}
-              onClick={() => {
-                setActiveTab(tab.id)
-                setAiError('')
-              }}
+              onClick={() => switchTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
             >
               {text}
@@ -530,6 +560,8 @@ export default function FamilyTalk() {
           </button>
         </div>
       </AccessibleDialog>
+
+      <UnsavedChangesDialog {...guard.dialogProps} />
     </div>
   )
 }
