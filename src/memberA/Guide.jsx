@@ -108,7 +108,7 @@ export default function Guide() {
     navigate(pendingNextRoute, { replace: true })
   }
 
-  // すでにクラウド接続済みの場合の「アプリの使い方」画面
+  // すでにクラウド接続済み（アカウント登録完了済み）の場合の画面
   if (hasOwnerSession && !createdRecoveryCode) {
     const saveNameAndContinue = (dest) => {
       updateSettings({
@@ -149,7 +149,7 @@ export default function Guide() {
                 >
                   {opt.label}
                 </button>
-              )
+              );
             })}
           </div>
         </section>
@@ -206,16 +206,18 @@ export default function Guide() {
     )
   }
 
+  // アカウント未接続（初回起動時）の画面：説明 ＋ アカウント登録/復元フォーム
   return (
     <div className="screen-anim">
+      {/* 1. 導入ヘッダー */}
       <div className="plain-head">
         <h2 className="plain-title">終活みちしるべへようこそ</h2>
         <p className="plain-lead">
-          ご入力内容は安全なクラウド（Cloudflare）に自動保存されます。機種変更しても「控えID」と「暗証番号」でいつでも続きを開けます。
+          これからの毎日を安心して楽しむための準備ノートです。できることから一つずつ無理なく進められます。
         </p>
       </div>
 
-      {/* 文字サイズ */}
+      {/* 2. 文字の大きさ設定 */}
       <section className="card" style={{ marginTop: '.5rem' }}>
         <h3 className="card-title" style={{ fontSize: '1.04rem' }}>
           文字の大きさ（いつでも変えられます）
@@ -238,12 +240,28 @@ export default function Guide() {
               >
                 {opt.label}
               </button>
-            )
+            );
           })}
         </div>
       </section>
 
-      {/* 新規作成 / 引き継ぎ切替 */}
+      {/* 3. アプリの使い方・流れの説明（初回未登録時にも表示するセクション） */}
+      <section className="card" style={{ marginTop: '1rem' }}>
+        <h3 className="card-title">このアプリの流れ</h3>
+        <ol className="stepnum" style={{ marginTop: '.5rem' }}>
+          <li>
+            <strong>簡単な質問に答える</strong>（約3〜5分・わからない所は飛ばせます）
+          </li>
+          <li>
+            <strong>いま必要な準備がわかる</strong>（優先して進めるものが自動で決まります）
+          </li>
+          <li>
+            <strong>安心の自動クラウド保存</strong>（機種変更時も暗証番号だけで簡単に続きを開けます）
+          </li>
+        </ol>
+      </section>
+
+      {/* 4. 新規作成 / 引き継ぎ切替タブ */}
       <div
         className="segtabs"
         style={{ marginTop: '1rem' }}
@@ -276,11 +294,12 @@ export default function Guide() {
         </button>
       </div>
 
+      {/* 5. 新規アカウント作成フォーム */}
       {setupMode === 'create' ? (
         <section className="card">
           <h3 className="card-title">あなた専用のクラウドノートを作る</h3>
           <p className="card-sub">
-            メールアドレスの登録は不要です。引き継ぎ用の「暗証番号（4〜6桁の数字）」だけお決めください。
+            面倒なメールアドレスの登録は一切不要です。引き継ぎ用の「暗証番号（4〜6桁の数字）」だけ決めてお始めください。
           </p>
 
           {hasLegacyData && (
@@ -347,25 +366,25 @@ export default function Guide() {
               style={{ marginTop: '.3rem' }}
               value={pinConfirmInput}
               onChange={(e) => setPinConfirmInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="確認のためもう一度入力"
+              placeholder="確認のため同じ数字"
               autoComplete="new-password"
             />
           </div>
 
           {errorMsg && (
-            <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700 }}>
+            <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700, marginTop: '.65rem' }}>
               {errorMsg}
             </p>
           )}
 
-          <div style={{ marginTop: '1.1rem', display: 'flex', flexDirection: 'column', gap: '.65rem' }}>
+          <div style={{ marginTop: '1.15rem', display: 'flex', flexDirection: 'column', gap: '.65rem' }}>
             <button
               type="button"
               className="btn btn-primary btn-block"
               disabled={submitting}
               onClick={() => handleCreate('/survey')}
             >
-              {submitting ? 'クラウドに準備しています…' : 'ノートを作って質問からはじめる（おすすめ）'}
+              {submitting ? 'ノートを作成中…' : 'ノートを作成して質問へ進む（おすすめ）'}
             </button>
 
             <button
@@ -374,35 +393,36 @@ export default function Guide() {
               disabled={submitting}
               onClick={() => handleCreate('/')}
             >
-              ノートを作ってホームへ進む
+              質問を飛ばしてホームへ進む
             </button>
           </div>
         </section>
       ) : (
+        /* 6. 既存アカウント復元フォーム */
         <section className="card">
           <h3 className="card-title">控えIDで続きを開く</h3>
           <p className="card-sub">
-            以前発行した「控えID（8文字）」と「暗証番号」を入力すると、保存済みのノートを読み込めます。
+            以前お使いの「控えID（8文字）」と「暗証番号」を入力してください。
           </p>
 
           <form onSubmit={handleRecover} style={{ marginTop: '.85rem' }}>
             <div>
               <label htmlFor="recover-code-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
-                控えID（例：ABCD-EFGH）
+                控えID（英数字8文字）
               </label>
               <input
                 id="recover-code-input"
                 type="text"
                 className="input"
-                style={{ marginTop: '.3rem', textTransform: 'uppercase', letterSpacing: '.06em' }}
+                style={{ marginTop: '.3rem', textTransform: 'uppercase' }}
                 value={recoverCodeInput}
-                onChange={(e) => setRecoverCodeInput(e.target.value)}
-                placeholder="例：K7M2-9P4X"
-                autoComplete="off"
+                onChange={(e) => setRecoverCodeInput(e.target.value.trim().toUpperCase())}
+                placeholder="例：ABC12345"
+                maxLength={12}
               />
             </div>
 
-            <div style={{ marginTop: '.85rem' }}>
+            <div style={{ marginTop: '.75rem' }}>
               <label htmlFor="recover-pin-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
                 暗証番号（4〜6桁の数字）
               </label>
@@ -415,13 +435,12 @@ export default function Guide() {
                 style={{ marginTop: '.3rem' }}
                 value={recoverPinInput}
                 onChange={(e) => setRecoverPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="4〜6桁の数字"
-                autoComplete="current-password"
+                placeholder="登録した暗証番号"
               />
             </div>
 
             {errorMsg && (
-              <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700 }}>
+              <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700, marginTop: '.65rem' }}>
                 {errorMsg}
               </p>
             )}
@@ -429,21 +448,22 @@ export default function Guide() {
             <button
               type="submit"
               className="btn btn-primary btn-block"
-              style={{ marginTop: '1.1rem' }}
+              style={{ marginTop: '1.15rem' }}
               disabled={submitting}
             >
-              {submitting ? '確認しています…' : 'クラウドのノートを開く'}
+              {submitting ? '読み込んでいます…' : 'ノートの続きを開く'}
             </button>
           </form>
         </section>
       )}
 
+      {/* 作成完了時の控えカード表示モーダル */}
       <RecoveryCardModal
         isOpen={Boolean(createdRecoveryCode)}
         onClose={handleCloseRecoveryCard}
         mode="recovery"
         code={createdRecoveryCode}
-        ownerName={nameInput.trim() || state.name}
+        ownerName={nameInput.trim()}
         onToast={toast}
       />
     </div>
