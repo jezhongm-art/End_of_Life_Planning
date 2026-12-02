@@ -9,31 +9,77 @@ import { useSpeechInput } from '../shared/utils/useSpeechInput'
 import { hasUnsavedFamilyTalkChanges } from '../shared/utils/unsavedChanges'
 import { useUnsavedChangesGuard } from '../shared/utils/useUnsavedChangesGuard'
 import { UnsavedChangesDialog } from '../shared/components/UnsavedChangesDialog'
+import { FamilySharePanel } from './FamilySharePanel'
 
 const FAMILY_TABS = [
-  { id: 'topics', label: '話題・相談練習' },
-  { id: 'write', label: '記録を書く' },
-  { id: 'logs', label: (count) => `過去の記録（${count}）` }
+  { id: 'cards', label: (openCount) => (openCount > 0 ? `相談カード（${openCount}）` : '相談カード') },
+  { id: 'share', label: '家族ルーム共有' },
+  { id: 'write', label: (logCount) => `話し合い記録（${logCount}）` }
 ]
 
-export default function FamilyTalk() {
-  const { state, apiKey, hasApiKey, useServerProxy, calcProgress, addTalkLog, deleteTalkLog, updateRewardConsult, toast } = useApp()
+const TOPIC_TAGS = ['ごほうび目標', 'これからの生活', '医療・介護', '財産・手続き', 'お墓・葬儀', 'その他']
 
-  const [activeTab, setActiveTab] = useState('topics') // topics | write | logs
+function formatDateTime(iso) {
+  if (!iso) return ''
+  try {
+    const d = new Date(iso)
+    return d.toLocaleString('ja-JP', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return ''
+  }
+}
+
+export default function FamilyTalk() {
+  const {
+    state,
+    apiKey,
+    hasApiKey,
+    useServerProxy,
+    calcProgress,
+    shareSettings,
+    consultCards,
+    refreshConsultCards,
+    sendConsultCard,
+    replyToConsultCard,
+    toggleConsultCardStatus,
+    removeConsultCard,
+    addTalkLog,
+    deleteTalkLog,
+    toast
+  } = useApp()
+
+  const [activeTab, setActiveTab] = useState('cards') // cards | share | write
+
+  // 相談カード作成用 state
+  const [topicIdx, setTopicIdx] = useState(0)
+  const [cardTag, setCardTag] = useState('ごほうび目標')
+  const [cardTitle, setCardTitle] = useState('')
+  const [cardBody, setCardBody] = useState('')
+  const [sendingCard, setSendingCard] = useState(false)
+  const [replyDrafts, setReplyDrafts] = useState({})
+  const [sendingReplyId, setSendingReplyId] = useState(null)
+  const [deleteCardTarget, setDeleteCardTarget] = useState(null)
+  const [refreshingCards, setRefreshingCards] = useState(false)
+
+  // 話し合い記録用 state
   const [partner, setPartner] = useState('')
   const [decided, setDecided] = useState('')
   const [pending, setPending] = useState('')
   const [memo, setMemo] = useState('')
-  const [topicIdx, setTopicIdx] = useState(0)
-  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteLogTarget, setDeleteLogTarget] = useState(null)
 
   const [aiDraftingConsult, setAiDraftingConsult] = useState(false)
   const [aiSummarizingLog, setAiSummarizingLog] = useState(false)
   const [aiError, setAiError] = useState('')
 
   const rewardWish = state.wishes.find((w) => w.id === state.rewardWishId)
-  const consult = state.rewardConsult
   const progress = calcProgress()
+  const openCardCount = (consultCards || []).filter((c) => c.status === 'open').length
 
   const isDirty = hasUnsavedFamilyTalkChanges({
     activeTab,
@@ -68,9 +114,15 @@ export default function FamilyTalk() {
       setMemo((prev) => (prev ? `${prev}\n${transcript}` : transcript))
       toast('話した内容をメモに入れました')
     },
-    onError: (msg) => {
-      toast(msg)
-    }
+    onError: (msg) => toast(msg)
+  })
+
+  const speechCardBody = useSpeechInput({
+    onResult: (transcript) => {
+      setCardBody((prev) => (prev ? `${prev}\n${transcript}` : transcript))
+      toast('話した内容を相談文に入れました')
+    },
+    onError: (msg) => toast(msg)
   })
 
   const handleTabKeyDown = (e, idx) => {
@@ -87,33 +139,17 @@ export default function FamilyTalk() {
     }
   }
 
-  const handleSaveLog = (e) => {
-    e.preventDefault()
-    if (!partner.trim()) return
-    const ok = addTalkLog({
-      partner: partner.trim(),
-      decided: decided.trim(),
-      pending: pending.trim(),
-      memo: memo.trim()
-    })
-    if (ok) {
-      setPartner('')
-      setDecided('')
-      setPending('')
-      setMemo('')
-      setAiError('')
-      setActiveTab('logs')
-    }
+  const handlePrefillReward = () => {
+    const targetWish = rewardWish ? rewardWish.text : '家族みんなでのお祝い'
+    setCardTag('ごほうび目標')
+    setCardTitle(`「${targetWish}」のご相談`)
+    setCardBody(`準備の区切りがついたので、みんなで「${targetWish}」の予定を相談したいです。ご都合のよい日を教えてもらえますか？`)
   }
 
-  const handleStartSimulation = () => {
-    const targetWish = rewardWish ? rewardWish.text : '家族でのお祝い'
-    updateRewardConsult({
-      status: 'pending',
-      wishText: targetWish,
-      message: `準備の区切りがついたので、家族みんなで「${targetWish}」を相談したいです。`,
-      replyText: ''
-    })
+  const handlePrefillTopic = () => {
+    setCardTag('これからの生活')
+    setCardTitle('今度ゆっくり話したいこと')
+    setCardBody(TALK_TOPICS[topicIdx])
   }
 
   const handleAiDraftConsult = async () => {
@@ -128,18 +164,88 @@ export default function FamilyTalk() {
         wishText: targetWish,
         nextItemTitle: progress.nextItem?.title
       })
-      updateRewardConsult({
-        status: 'pending',
-        wishText: targetWish,
-        message: drafted,
-        replyText: ''
-      })
+      setCardTag('ごほうび目標')
+      if (!cardTitle.trim()) {
+        setCardTitle(`「${targetWish}」のご相談`)
+      }
+      setCardBody(drafted)
       toast('AIで相談文の下書きを作成しました')
     } catch (err) {
       setAiError(err?.message || '相談文の作成に失敗しました。')
     } finally {
       setAiDraftingConsult(false)
     }
+  }
+
+  const handleSendConsultCard = async (e) => {
+    e.preventDefault()
+    if (sendingCard) return
+    const t = cardTitle.trim()
+    const b = cardBody.trim()
+    if (!t || !b) {
+      toast('タイトルと相談内容をご入力ください')
+      return
+    }
+    setSendingCard(true)
+    setAiError('')
+    try {
+      await sendConsultCard({ topicTag: cardTag, title: t, body: b })
+      setCardTitle('')
+      setCardBody('')
+    } catch (err) {
+      setAiError(err?.message || '相談カードの送信に失敗しました。')
+    } finally {
+      setSendingCard(false)
+    }
+  }
+
+  const handleSendReply = async (cardId) => {
+    const text = (replyDrafts[cardId] || '').trim()
+    if (!text || sendingReplyId) return
+    setSendingReplyId(cardId)
+    try {
+      await replyToConsultCard(cardId, text)
+      setReplyDrafts((prev) => ({ ...prev, [cardId]: '' }))
+    } catch (err) {
+      toast(err?.message || 'お返事の送信に失敗しました')
+    } finally {
+      setSendingReplyId(null)
+    }
+  }
+
+  const handleRefreshCards = async () => {
+    if (refreshingCards) return
+    setRefreshingCards(true)
+    await refreshConsultCards()
+    setRefreshingCards(false)
+    toast('相談カードの最新状態を確認しました')
+  }
+
+  const handleConvertCardToLog = (card) => {
+    const familyAuthors = Array.from(
+      new Set([
+        ...(card.authorRole === 'family' ? [card.authorName] : []),
+        ...(card.replies || []).filter((r) => r.authorRole === 'family').map((r) => r.authorName)
+      ])
+    )
+    const replySummary = (card.replies || [])
+      .map((r) => `${r.authorName}：${r.body}`)
+      .join('\n')
+    const combinedMemo = [
+      `【相談カード：${card.title}】`,
+      card.body,
+      replySummary ? `\n【やり取り】\n${replySummary}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n')
+
+    setPartner(familyAuthors.join('・') || 'ご家族')
+    setMemo(combinedMemo)
+    setDecided('')
+    setPending('')
+    setActiveTab('write')
+    window.scrollTo(0, 0)
+    toast('相談内容を話し合い記録の欄に転記しました')
   }
 
   const handleAiSummarizeNote = async () => {
@@ -163,41 +269,39 @@ export default function FamilyTalk() {
     }
   }
 
-  const handleSimulateReply = () => {
-    updateRewardConsult({
-      status: 'replied',
-      replyText: '準備お疲れさまでした！ぜひみんなでお祝いしましょう。来月の週末に日程を合わせますね。'
+  const handleSaveLog = (e) => {
+    e.preventDefault()
+    if (!partner.trim()) return
+    const ok = addTalkLog({
+      partner: partner.trim(),
+      decided: decided.trim(),
+      pending: pending.trim(),
+      memo: memo.trim()
     })
-  }
-
-  const handleResetSimulation = () => {
-    updateRewardConsult({
-      status: 'none',
-      wishText: '',
-      message: '',
-      replyText: ''
-    })
-  }
-
-  const handleCopyDraft = async () => {
-    const text = consult.message
-    if (!text) return
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text)
-        toast('相談メッセージの下書きをコピーしました')
-      } else {
-        toast('お使いのブラウザでは自動コピーに対応していません。画面の文章を控えてご利用ください')
-      }
-    } catch {
-      toast('コピーに失敗しました。画面の文章を控えてご利用ください')
+    if (ok) {
+      setPartner('')
+      setDecided('')
+      setPending('')
+      setMemo('')
+      setAiError('')
     }
   }
 
   const handleConfirmDeleteLog = () => {
-    if (deleteTarget) {
-      deleteTalkLog(deleteTarget.id)
-      setDeleteTarget(null)
+    if (deleteLogTarget) {
+      deleteTalkLog(deleteLogTarget.id)
+      setDeleteLogTarget(null)
+    }
+  }
+
+  const handleConfirmDeleteCard = async () => {
+    if (!deleteCardTarget) return
+    try {
+      await removeConsultCard(deleteCardTarget.id)
+    } catch (err) {
+      toast(err?.message || '削除に失敗しました')
+    } finally {
+      setDeleteCardTarget(null)
     }
   }
 
@@ -211,9 +315,8 @@ export default function FamilyTalk() {
       >
         {FAMILY_TABS.map((tab, idx) => {
           const isSelected = activeTab === tab.id
-          const text = typeof tab.label === 'function'
-            ? tab.label(state.talkLogs.length)
-            : tab.label
+          const count = tab.id === 'cards' ? openCardCount : state.talkLogs.length
+          const text = typeof tab.label === 'function' ? tab.label(count) : tab.label
           return (
             <button
               key={tab.id}
@@ -232,148 +335,296 @@ export default function FamilyTalk() {
         })}
       </div>
 
-      {/* タブ1：話題・相談練習 */}
-      {activeTab === 'topics' && (
-        <div role="tabpanel" aria-labelledby="family-tab-topics">
-          <section className="card">
-            <h3 className="card-title" style={{ fontSize: '1.02rem' }}>おすすめの話題</h3>
-            <p className="card-sub">話し合いを切り出しやすい質問のきっかけです。</p>
+      {/* タブ1：双方向・相談カード */}
+      {activeTab === 'cards' && (
+        <div role="tabpanel" aria-labelledby="family-tab-cards">
+          {!shareSettings.shareEnabled && (
+            <div className="notice notice-amber" style={{ marginBottom: '1rem' }}>
+              <div className="n-ic">
+                <Icon name="people" />
+              </div>
+              <div className="n-body">
+                <p className="n-title" style={{ fontSize: '.96rem' }}>
+                  まだ家族ルームが公開されていません
+                </p>
+                <p className="n-sub" style={{ color: 'var(--ink)' }}>
+                  相談カードを送り合うには、「家族ルーム共有」タブから合言葉を設定して公開してください。
+                </p>
+                <div style={{ marginTop: '.55rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-amber btn-small"
+                    onClick={() => switchTab('share')}
+                  >
+                    家族ルーム共有を設定する
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
-            <div className="qbubble" style={{ marginTop: '.65rem' }}>
+          {/* おすすめ話題 */}
+          <section className="card">
+            <h3 className="card-title" style={{ fontSize: '1.02rem' }}>おすすめの話題（きっかけ）</h3>
+            <div className="qbubble" style={{ marginTop: '.55rem' }}>
               {TALK_TOPICS[topicIdx]}
             </div>
-
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '.65rem', gap: '.5rem', flexWrap: 'wrap' }}>
-              <span className="note" style={{ marginTop: 0 }}>
-                話題 {topicIdx + 1} / {TALK_TOPICS.length}
-              </span>
+              <button
+                type="button"
+                className="btn btn-sub btn-small"
+                onClick={handlePrefillTopic}
+              >
+                この話題を相談カードに入れる
+              </button>
               <button
                 type="button"
                 className="btn btn-ghost btn-small"
                 onClick={() => setTopicIdx((prev) => (prev + 1) % TALK_TOPICS.length)}
               >
-                別の話題を見る
+                別の話題 ({topicIdx + 1}/{TALK_TOPICS.length})
               </button>
             </div>
           </section>
 
+          {/* 相談カードを送るフォーム */}
           <section className="card" style={{ marginTop: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem', flexWrap: 'wrap' }}>
-              <h3 className="card-title" style={{ fontSize: '1.02rem' }}>ごほうび相談の練習</h3>
-              <span className="tag">送信されません</span>
-            </div>
+            <h3 className="card-title" style={{ fontSize: '1.04rem' }}>ご家族へ相談カードを送る</h3>
+            <p className="card-sub">
+              目標の楽しみ：<strong>{rewardWish ? rewardWish.text : '家族でのお祝い'}</strong>
+            </p>
 
-            <div className="notice notice-blue" style={{ marginTop: '.75rem' }}>
-              <div className="n-ic">
-                <Icon name="bulb" />
-              </div>
-              <div className="n-body">
-                <p className="n-title" style={{ fontSize: '.96rem' }}>
-                  アプリ内の練習機能です
-                </p>
-                <p className="n-sub" style={{ color: 'var(--ink)', fontSize: '.86rem' }}>
-                  ボタンを押しても、実際にご家族へメールやメッセージは送信されません。実際に送りたいときは、作成された文面を書き写すかコピーしてご利用ください。
-                </p>
-              </div>
-            </div>
-
-            {consult.status === 'none' ? (
-              <div style={{ marginTop: '.85rem', display: 'flex', flexDirection: 'column', gap: '.6rem' }}>
-                <p className="note" style={{ marginTop: 0 }}>
-                  目標の楽しみ：<strong>{rewardWish ? rewardWish.text : '家族でのお祝い'}</strong>
-                </p>
+            <div className="btn-row" style={{ marginTop: '.65rem' }}>
+              <button
+                type="button"
+                className="btn btn-amber btn-small"
+                onClick={handlePrefillReward}
+              >
+                ごほうび目標から下書きを入れる
+              </button>
+              {hasApiKey && (
                 <button
                   type="button"
-                  className="btn btn-amber btn-block"
-                  onClick={handleStartSimulation}
+                  className="btn btn-sub btn-small"
+                  disabled={aiDraftingConsult}
+                  onClick={handleAiDraftConsult}
                 >
-                  相談文の下書きを作って試す（送信されません）
+                  {aiDraftingConsult ? '作成しています…' : 'AIに相談文を作ってもらう'}
                 </button>
-                {hasApiKey && (
-                  <button
-                    type="button"
-                    className="btn btn-sub btn-block btn-small"
-                    disabled={aiDraftingConsult}
-                    onClick={handleAiDraftConsult}
-                  >
-                    {aiDraftingConsult ? '相談文を作成しています…' : 'AIに相談文を作ってもらう'}
-                  </button>
-                )}
-              </div>
-            ) : consult.status === 'pending' ? (
-              <div className="preview-box" style={{ marginTop: '.85rem' }}>
-                <p style={{ fontWeight: 800, color: 'var(--blue)', fontSize: '.92rem' }}>
-                  【練習】作成した相談文の下書き（外部には送信されていません）
-                </p>
-                <p style={{ marginTop: '.45rem', color: 'var(--ink)', fontSize: '.96rem' }}>
-                  「{consult.message}」
-                </p>
+              )}
+            </div>
 
-                <div className="btn-row" style={{ marginTop: '.85rem' }}>
+            <form onSubmit={handleSendConsultCard} style={{ marginTop: '.85rem' }}>
+              <div>
+                <label htmlFor="card-tag-select" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                  相談のテーマ
+                </label>
+                <div className="chip-row" style={{ marginTop: '.35rem' }} role="group" aria-label="相談テーマ">
+                  {TOPIC_TAGS.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={`chip ${cardTag === tag ? 'on' : ''}`}
+                      onClick={() => setCardTag(tag)}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ marginTop: '.8rem' }}>
+                <label htmlFor="card-title-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                  相談のタイトル（必須）
+                </label>
+                <input
+                  id="card-title-input"
+                  type="text"
+                  className="input"
+                  style={{ marginTop: '.3rem' }}
+                  maxLength={80}
+                  value={cardTitle}
+                  onChange={(e) => setCardTitle(e.target.value)}
+                  placeholder="例）来月の温泉旅行について"
+                  required
+                />
+              </div>
+
+              <div style={{ marginTop: '.8rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+                  <label htmlFor="card-body-input" className="card-sub" style={{ fontWeight: 700, marginTop: 0 }}>
+                    ご家族へ伝えたいこと（必須）
+                  </label>
+                  {speechCardBody.isSupported && (
+                    <button
+                      type="button"
+                      className={`btn btn-small mic-btn ${speechCardBody.isListening ? 'listening' : ''}`}
+                      onClick={() => (speechCardBody.isListening ? speechCardBody.stop() : speechCardBody.start())}
+                    >
+                      <Icon name="speaker" />
+                      {speechCardBody.isListening ? '聞いています…' : '声で入力'}
+                    </button>
+                  )}
+                </div>
+                <div className="field" style={{ marginTop: '.35rem' }}>
+                  <textarea
+                    id="card-body-input"
+                    rows={3}
+                    maxLength={1000}
+                    value={cardBody}
+                    onChange={(e) => setCardBody(e.target.value)}
+                    placeholder="気軽に相談したい内容やお願いしたいことを書けます"
+                    required
+                  />
+                </div>
+              </div>
+
+              {aiError && (
+                <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700 }}>
+                  {aiError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                style={{ marginTop: '.9rem' }}
+                disabled={sendingCard || !cardTitle.trim() || !cardBody.trim()}
+              >
+                {sendingCard ? '送信しています…' : '家族ルームへ相談カードを送る'}
+              </button>
+            </form>
+          </section>
+
+          {/* 相談カード一覧 */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.2rem', marginBottom: '.55rem' }}>
+            <h3 className="sec-title" style={{ margin: 0 }}>やり取り中の相談カード（{(consultCards || []).length}件）</h3>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              disabled={refreshingCards}
+              onClick={handleRefreshCards}
+            >
+              {refreshingCards ? '確認中…' : '最新の返事を見る'}
+            </button>
+          </div>
+
+          {(consultCards || []).length === 0 ? (
+            <div className="empty">
+              まだ相談カードはありません。<br />
+              上の欄からご家族へ送るか、ご家族からの相談カードが届くとここに表示されます。
+            </div>
+          ) : (
+            consultCards.map((card) => (
+              <article key={card.id} className="card consult-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.45rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
+                    <span className="tag">{card.topicTag}</span>
+                    <span className={`st ${card.status === 'resolved' ? 's-done' : 's-doing'}`}>
+                      {card.status === 'resolved' ? '✓ まとまった' : '話し合い中'}
+                    </span>
+                  </div>
+                  <span className="smallcap">
+                    {card.authorRole === 'family' ? `ご家族（${card.authorName}）` : 'ご本人'}・{formatDateTime(card.createdAt)}
+                  </span>
+                </div>
+
+                <h4 className="card-title" style={{ marginTop: '.55rem', fontSize: '1.05rem' }}>{card.title}</h4>
+                <p className="consult-body">{card.body}</p>
+
+                {/* 返信スレッド */}
+                {(card.replies || []).length > 0 && (
+                  <div className="reply-list">
+                    {card.replies.map((rep) => (
+                      <div
+                        key={rep.id}
+                        className={`reply-bubble ${rep.authorRole === 'owner' ? 'mine' : 'family'}`}
+                      >
+                        <div className="reply-meta">
+                          <strong>{rep.authorRole === 'family' ? `${rep.authorName}` : `${rep.authorName}（ご本人）`}</strong>
+                          <span>{formatDateTime(rep.createdAt)}</span>
+                        </div>
+                        <p>{rep.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* 返信フォーム */}
+                <div className="reply-form">
+                  <label htmlFor={`reply-input-${card.id}`} className="sr-only">
+                    「{card.title}」へのお返事
+                  </label>
+                  <input
+                    id={`reply-input-${card.id}`}
+                    type="text"
+                    className="input"
+                    maxLength={1000}
+                    value={replyDrafts[card.id] || ''}
+                    onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [card.id]: e.target.value }))}
+                    placeholder="お返事を書く…"
+                  />
                   <button
                     type="button"
                     className="btn btn-primary btn-small"
-                    onClick={handleCopyDraft}
+                    disabled={sendingReplyId === card.id || !(replyDrafts[card.id] || '').trim()}
+                    onClick={() => handleSendReply(card.id)}
                   >
-                    この文面をコピーする
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    onClick={handleSimulateReply}
-                  >
-                    【練習】返答例を見てみる
+                    {sendingReplyId === card.id ? '送信中…' : 'お返事する'}
                   </button>
                 </div>
-                <div style={{ marginTop: '.55rem', textAlign: 'right' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    onClick={handleResetSimulation}
-                  >
-                    下書きを最初に戻す
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="celebrate" style={{ marginTop: '.85rem' }}>
-                <p style={{ fontWeight: 800, color: 'var(--amber)' }}>
-                  【練習】家族からの返答イメージ
-                </p>
-                <p style={{ marginTop: '.35rem', fontSize: '.96rem', color: 'var(--ink)' }}>
-                  「{consult.replyText}」
-                </p>
-                <p className="note" style={{ fontSize: '.82rem' }}>
-                  ※ これはアプリ内で表示しているイメージ例です。
-                </p>
-                <div style={{ marginTop: '.65rem' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-small"
-                    onClick={handleResetSimulation}
-                  >
-                    もう一度試す
-                  </button>
-                </div>
-              </div>
-            )}
 
-            {aiError && (
-              <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700 }}>
-                {aiError}
-              </p>
-            )}
-          </section>
+                <div className="btn-row" style={{ marginTop: '.75rem', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', gap: '.45rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small"
+                      onClick={() =>
+                        toggleConsultCardStatus(
+                          card.id,
+                          card.status === 'resolved' ? 'open' : 'resolved'
+                        )
+                      }
+                    >
+                      {card.status === 'resolved' ? '話し合い中に戻す' : '「まとまった」にする'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sub btn-small"
+                      onClick={() => handleConvertCardToLog(card)}
+                    >
+                      話し合い記録へ転記
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    style={{ color: 'var(--rose)' }}
+                    onClick={() => setDeleteCardTarget(card)}
+                  >
+                    削除
+                  </button>
+                </div>
+              </article>
+            ))
+          )}
         </div>
       )}
 
-      {/* タブ2：記録を書く */}
+      {/* タブ2：家族ルーム共有 */}
+      {activeTab === 'share' && (
+        <div role="tabpanel" aria-labelledby="family-tab-share">
+          <FamilySharePanel />
+        </div>
+      )}
+
+      {/* タブ3：話し合い記録を書く＋一覧 */}
       {activeTab === 'write' && (
         <div role="tabpanel" aria-labelledby="family-tab-write">
           <section className="card">
             <h3 className="card-title" style={{ fontSize: '1.02rem' }}>話し合いを記録する</h3>
             <p className="card-sub">
-              ご家族と話したことや次回へのメモを、この端末に記録します。
+              ご家族と話したことや決まったことを、クラウドのノートに記録します。
             </p>
             <form onSubmit={handleSaveLog} style={{ marginTop: '.75rem' }}>
               <div>
@@ -476,16 +727,12 @@ export default function FamilyTalk() {
               </button>
             </form>
           </section>
-        </div>
-      )}
 
-      {/* タブ3：過去の記録 */}
-      {activeTab === 'logs' && (
-        <div role="tabpanel" aria-labelledby="family-tab-logs">
+          <h3 className="sec-title">過去の話し合い記録（{state.talkLogs.length}件）</h3>
           {state.talkLogs.length === 0 ? (
             <div className="empty">
               まだ話し合いの記録はありません。<br />
-              「記録を書く」からご家族と話した内容を残せます。<br />
+              上の欄からご家族と話した内容を残せます。<br />
               <span style={{ display: 'inline-block', marginTop: '.45rem', fontSize: '.86rem' }}>
                 （操作感を試したい場合は <Link to="/settings" style={{ color: 'var(--brand-deep)', fontWeight: 700 }}>基本設定</Link> から入力例を読み込めます）
               </span>
@@ -511,7 +758,7 @@ export default function FamilyTalk() {
                 )}
 
                 {log.memo && (
-                  <p className="note" style={{ marginTop: '.25rem', color: 'var(--body)' }}>
+                  <p className="note" style={{ marginTop: '.25rem', color: 'var(--body)', whiteSpace: 'pre-wrap' }}>
                     <strong>【メモ】</strong> {log.memo}
                   </p>
                 )}
@@ -521,7 +768,7 @@ export default function FamilyTalk() {
                     type="button"
                     className="btn btn-ghost btn-small"
                     style={{ color: 'var(--rose)' }}
-                    onClick={() => setDeleteTarget(log)}
+                    onClick={() => setDeleteLogTarget(log)}
                     aria-label={`${log.partner}との記録を削除`}
                   >
                     削除する
@@ -534,12 +781,12 @@ export default function FamilyTalk() {
       )}
 
       <AccessibleDialog
-        isOpen={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
+        isOpen={!!deleteLogTarget}
+        onClose={() => setDeleteLogTarget(null)}
         title="この話し合い記録を削除しますか？"
         description={
-          deleteTarget
-            ? `「相手：${deleteTarget.partner}（${deleteTarget.date}）」の記録を削除します。この操作は取り消せません。`
+          deleteLogTarget
+            ? `「相手：${deleteLogTarget.partner}（${deleteLogTarget.date}）」の記録を削除します。この操作は取り消せません。`
             : undefined
         }
       >
@@ -547,7 +794,7 @@ export default function FamilyTalk() {
           <button
             type="button"
             className="btn btn-ghost"
-            onClick={() => setDeleteTarget(null)}
+            onClick={() => setDeleteLogTarget(null)}
           >
             キャンセル
           </button>
@@ -555,6 +802,34 @@ export default function FamilyTalk() {
             type="button"
             className="btn btn-danger"
             onClick={handleConfirmDeleteLog}
+          >
+            削除する
+          </button>
+        </div>
+      </AccessibleDialog>
+
+      <AccessibleDialog
+        isOpen={!!deleteCardTarget}
+        onClose={() => setDeleteCardTarget(null)}
+        title="この相談カードを削除しますか？"
+        description={
+          deleteCardTarget
+            ? `「${deleteCardTarget.title}」と、その中のやり取りをすべて削除します。`
+            : undefined
+        }
+      >
+        <div className="btn-row" style={{ marginTop: '1.2rem' }}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setDeleteCardTarget(null)}
+          >
+            キャンセル
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={handleConfirmDeleteCard}
           >
             削除する
           </button>

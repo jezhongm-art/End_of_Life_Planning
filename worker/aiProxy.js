@@ -5,97 +5,12 @@ import {
   buildServerModeGeminiRequest,
   classifyGeminiError
 } from '../src/shared/utils/geminiConfig.js'
-
-const SECURITY_HEADERS = {
-  'Content-Type': 'application/json; charset=utf-8',
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff'
-}
-
-function jsonResponse(payload, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: {
-      ...SECURITY_HEADERS,
-      ...extraHeaders
-    }
-  })
-}
-
-function parseAllowedOrigins(requestUrl, env) {
-  const allowed = new Set([requestUrl.origin])
-  const extra = String(env?.ALLOWED_ORIGINS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-  extra.forEach((origin) => allowed.add(origin))
-  return allowed
-}
-
-function isOriginAllowed(request, requestUrl, env) {
-  const fetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase()
-  if (fetchSite === 'cross-site') {
-    return false
-  }
-  const origin = request.headers.get('origin')
-  if (!origin) {
-    // POSTリクエストにはブラウザから必ずOriginが付与されるため、外部スクリプト直叩きを防ぐ
-    return false
-  }
-  const allowedOrigins = parseAllowedOrigins(requestUrl, env)
-  return allowedOrigins.has(origin)
-}
-
-async function readBoundedJson(request, maxBytes) {
-  const contentLengthHeader = request.headers.get('content-length')
-  if (contentLengthHeader) {
-    const declaredLength = Number(contentLengthHeader)
-    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-      return { ok: false, status: 413, error: '送信データが大きすぎます。文章を短くしてお試しください。' }
-    }
-  }
-
-  if (!request.body) {
-    return { ok: false, status: 400, error: 'リクエスト内容が空です。' }
-  }
-
-  const reader = request.body.getReader()
-  const chunks = []
-  let totalBytes = 0
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      totalBytes += value.byteLength
-      if (totalBytes > maxBytes) {
-        await reader.cancel().catch(() => {})
-        return { ok: false, status: 413, error: '送信データが大きすぎます。文章を短くしてお試しください。' }
-      }
-      chunks.push(value)
-    }
-  } catch {
-    return { ok: false, status: 400, error: 'リクエストの読み込みに失敗しました。' }
-  }
-
-  const combined = new Uint8Array(totalBytes)
-  let offset = 0
-  for (const chunk of chunks) {
-    combined.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-
-  try {
-    const decoded = new TextDecoder().decode(combined)
-    const parsed = JSON.parse(decoded)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, status: 400, error: 'リクエスト形式が正しくありません。' }
-    }
-    return { ok: true, data: parsed }
-  } catch {
-    return { ok: false, status: 400, error: 'JSON形式が正しくありません。' }
-  }
-}
+import {
+  checkRateLimit,
+  isOriginAllowed,
+  jsonResponse,
+  readBoundedJson
+} from './httpUtils.js'
 
 export async function handleAiApiRequest(request, env, fetchFn = globalThis.fetch) {
   const url = new URL(request.url)
@@ -135,26 +50,8 @@ export async function handleAiApiRequest(request, env, fetchFn = globalThis.fetc
     return jsonResponse({ ok: false, error: 'Content-Type は application/json が必要です。' }, 415)
   }
 
-  if (env?.AI_RATE_LIMITER && typeof env.AI_RATE_LIMITER.limit === 'function') {
-    const clientIp = request.headers.get('cf-connecting-ip') || 'unknown'
-    try {
-      const { success } = await env.AI_RATE_LIMITER.limit({ key: clientIp })
-      if (!success) {
-        console.warn(JSON.stringify({ event: 'ai_proxy_rate_limited' }))
-        return jsonResponse(
-          { ok: false, error: '利用が集中しています。1分ほど待ってからもう一度お試しください。' },
-          429
-        )
-      }
-    } catch (err) {
-      console.error(
-        JSON.stringify({
-          event: 'ai_proxy_ratelimit_error',
-          error: err instanceof Error ? err.message : 'unknown'
-        })
-      )
-    }
-  }
+  const rlRes = await checkRateLimit(env?.AI_RATE_LIMITER, request, 'ai_proxy_rate_limited')
+  if (rlRes) return rlRes
 
   const apiKey = String(env?.GEMINI_API_KEY || '').trim()
   if (!apiKey) {

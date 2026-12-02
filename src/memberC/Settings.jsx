@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
+import { RecoveryCardModal } from '../shared/components/RecoveryCardModal'
 import { UnsavedChangesDialog } from '../shared/components/UnsavedChangesDialog'
 import { GEMINI_MODEL, testGeminiConnection } from '../shared/utils/geminiClient'
 import { hasUnsavedSettingsChanges } from '../shared/utils/unsavedChanges'
@@ -93,6 +94,11 @@ export default function Settings() {
   const navigate = useNavigate()
   const {
     state,
+    ownerSession,
+    cloudStatus,
+    syncCloudNow,
+    updateCloudPin,
+    disconnectLocalDevice,
     apiKey,
     hasPersonalApiKey,
     serverAiAvailable,
@@ -102,7 +108,8 @@ export default function Settings() {
     updateSettings,
     setTextSize,
     loadSamplePreset,
-    resetAllData
+    resetAllData,
+    toast
   } = useApp()
 
   const [nameInput, setNameInput] = useState(state.name || '')
@@ -111,8 +118,16 @@ export default function Settings() {
   const [testingKey, setTestingKey] = useState(false)
   const [testResult, setTestResult] = useState(null)
 
+  const [showRecoveryModal, setShowRecoveryModal] = useState(false)
+  const [currentPinInput, setCurrentPinInput] = useState('')
+  const [newPinInput, setNewPinInput] = useState('')
+  const [changingPin, setChangingPin] = useState(false)
+  const [pinError, setPinError] = useState('')
+
+  const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false)
   const [showResetConfirm, setShowResetConfirm] = useState(false)
   const [showSampleConfirm, setShowSampleConfirm] = useState(false)
+  const [resetting, setResetting] = useState(false)
 
   const resetCancelRef = useRef(null)
   const sampleCancelRef = useRef(null)
@@ -136,6 +151,35 @@ export default function Settings() {
   const handleSaveName = (e) => {
     e.preventDefault()
     updateSettings({ name: nameInput.trim() }, 'お名前を保存しました')
+  }
+
+  const handleChangePin = async (e) => {
+    e.preventDefault()
+    if (changingPin) return
+    setPinError('')
+    const cur = currentPinInput.trim()
+    const next = newPinInput.trim()
+    if (!/^\d{4,6}$/.test(cur) || !/^\d{4,6}$/.test(next)) {
+      setPinError('暗証番号は4〜6桁の数字で入力してください。')
+      return
+    }
+    setChangingPin(true)
+    try {
+      await updateCloudPin({ currentPin: cur, newPin: next })
+      setCurrentPinInput('')
+      setNewPinInput('')
+    } catch (err) {
+      setPinError(err?.message || '暗証番号の変更に失敗しました。')
+    } finally {
+      setChangingPin(false)
+    }
+  }
+
+  const handleDisconnect = () => {
+    guard.allowNextNavigation()
+    disconnectLocalDevice()
+    setShowDisconnectConfirm(false)
+    navigate('/guide', { replace: true })
   }
 
   const handleSaveApiKey = (e) => {
@@ -177,11 +221,16 @@ export default function Settings() {
     removeApiKey()
   }
 
-  const handleReset = () => {
-    guard.allowNextNavigation()
-    resetAllData()
-    setShowResetConfirm(false)
-    navigate('/')
+  const handleReset = async () => {
+    if (resetting) return
+    setResetting(true)
+    const ok = await resetAllData()
+    setResetting(false)
+    if (ok) {
+      guard.allowNextNavigation()
+      setShowResetConfirm(false)
+      navigate('/guide', { replace: true })
+    }
   }
 
   const handleLoadSample = () => {
@@ -191,12 +240,110 @@ export default function Settings() {
 
   return (
     <div className="screen-anim">
-      {/* お名前設定 */}
+      {/* クラウド保存・引き継ぎ控え */}
       <section className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+          <h3 className="card-title" style={{ fontSize: '1.04rem' }}>クラウド保存と引き継ぎ控え</h3>
+          <span className={`st ${cloudStatus === 'synced' ? 's-done' : 's-doing'}`}>
+            {cloudStatus === 'synced' ? '✓ 同期済み' : cloudStatus === 'saving' ? '保存中…' : 'クラウド接続中'}
+          </span>
+        </div>
+
+        <p className="card-sub">
+          あなたの控えID：<strong>{ownerSession?.recoveryCode || '---'}</strong>
+        </p>
+
+        <div className="btn-row" style={{ marginTop: '.75rem' }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-small"
+            onClick={() => setShowRecoveryModal(true)}
+          >
+            控えカード・QRを表示／印刷
+          </button>
+          <button
+            type="button"
+            className="btn btn-sub btn-small"
+            onClick={syncCloudNow}
+          >
+            今すぐクラウドと同期する
+          </button>
+        </div>
+
+        <details className="acc" style={{ marginTop: '.9rem' }}>
+          <summary>暗証番号の変更・別ノートへの切り替え</summary>
+          <div className="acc-body">
+            <form onSubmit={handleChangePin}>
+              <div>
+                <label htmlFor="pin-current-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                  現在の暗証番号（4〜6桁）
+                </label>
+                <input
+                  id="pin-current-input"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  className="input"
+                  style={{ marginTop: '.25rem' }}
+                  value={currentPinInput}
+                  onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="現在の数字"
+                />
+              </div>
+              <div style={{ marginTop: '.65rem' }}>
+                <label htmlFor="pin-new-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                  新しい暗証番号（4〜6桁）
+                </label>
+                <input
+                  id="pin-new-input"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  className="input"
+                  style={{ marginTop: '.25rem' }}
+                  value={newPinInput}
+                  onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="新しい4〜6桁の数字"
+                />
+              </div>
+              {pinError && (
+                <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700 }}>
+                  {pinError}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="btn btn-primary btn-block btn-small"
+                style={{ marginTop: '.75rem' }}
+                disabled={changingPin}
+              >
+                {changingPin ? '変更しています…' : '暗証番号を変更する'}
+              </button>
+            </form>
+
+            <div style={{ marginTop: '1rem', paddingTop: '.85rem', borderTop: '1px solid var(--line)' }}>
+              <p className="note" style={{ marginTop: 0 }}>
+                クラウド上のデータは残したまま、この端末の接続だけを解除して別の控えIDで入り直せます。
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-block btn-small"
+                style={{ marginTop: '.5rem' }}
+                onClick={() => setShowDisconnectConfirm(true)}
+              >
+                この端末の接続を解除する（クラウドは残ります）
+              </button>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      {/* お名前設定 */}
+      <section className="card" style={{ marginTop: '1rem' }}>
         <h3 className="card-title" style={{ fontSize: '1.04rem' }}>
           <label htmlFor="settings-name-input">お名前</label>
         </h3>
-        <p className="card-sub">ホーム画面などで表示されるお名前です。</p>
+        <p className="card-sub">ホーム画面や相談カードで表示されるお名前です。</p>
 
         <form onSubmit={handleSaveName} style={{ marginTop: '.6rem' }}>
           <input
@@ -337,8 +484,8 @@ export default function Settings() {
 
         <p className="note" style={{ fontSize: '.82rem', marginTop: '.7rem' }}>
           {serverAiAvailable
-            ? '※ 質問内容はお答えの作成にのみ使用され、この端末やサーバーに第三者が閲覧できる形で保存されることはありません。'
-            : '※ キーはこの端末のブラウザ内だけに保存され、GoogleのGemini API以外には送信されません。共有パソコンをお使いの場合は、利用後に「保存済みのキーを消去する」を押してください（可能であればGoogle AI Studio側でも利用上限や接続先制限の設定をおすすめします）。'}
+            ? '※ 質問内容はお答えの作成にのみ使用され、第三者が閲覧できる形で保存されることはありません。'
+            : '※ キーはこの端末のブラウザ内だけに保存され、GoogleのGemini API以外には送信されません。'}
         </p>
       </section>
 
@@ -361,13 +508,13 @@ export default function Settings() {
 
       {/* 初回案内の見直し */}
       <section className="card" style={{ marginTop: '1rem' }}>
-        <h3 className="card-title" style={{ fontSize: '1.04rem' }}>初回案内の見直し</h3>
+        <h3 className="card-title" style={{ fontSize: '1.04rem' }}>アプリの使い方</h3>
         <p className="card-sub">
           アプリの概要や3つの流れをもう一度確認できます。
         </p>
         <div style={{ marginTop: '.7rem' }}>
           <Link to="/guide" className="btn btn-ghost btn-block">
-            初回案内を見直す
+            使い方画面を見る
           </Link>
         </div>
       </section>
@@ -375,10 +522,10 @@ export default function Settings() {
       {/* データ削除 */}
       <section className="card" style={{ marginTop: '1rem', borderColor: 'var(--rose)' }}>
         <h3 className="card-title" style={{ color: 'var(--rose)', fontSize: '1.04rem' }}>
-          データの全消去
+          データの完全消去
         </h3>
         <p className="card-sub">
-          この端末のブラウザ内に保存されている進み具合・アンケートのお答え・思い出・話し合い記録・APIキーをすべて消去します。
+          クラウド上に保存されている進み具合・アンケートのお答え・思い出・相談カード・話し合い記録をすべて完全に消去します（元に戻せません）。
         </p>
         <div style={{ marginTop: '.7rem' }}>
           <button
@@ -386,17 +533,50 @@ export default function Settings() {
             className="btn btn-danger btn-block"
             onClick={() => setShowResetConfirm(true)}
           >
-            保存データをすべて消去する
+            クラウドと端末のデータをすべて消去する
           </button>
         </div>
       </section>
+
+      <RecoveryCardModal
+        isOpen={showRecoveryModal}
+        onClose={() => setShowRecoveryModal(false)}
+        mode="recovery"
+        code={ownerSession?.recoveryCode || ''}
+        ownerName={state.name}
+        onToast={toast}
+      />
+
+      <AccessibleDialog
+        isOpen={showDisconnectConfirm}
+        onClose={() => setShowDisconnectConfirm(false)}
+        title="この端末の接続を解除しますか？"
+        description="クラウド上のデータはそのまま残ります。あとから「控えID」と「暗証番号」を入力すると、いつでも続きを開けます。"
+      >
+        <div className="btn-row" style={{ marginTop: '1.2rem' }}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setShowDisconnectConfirm(false)}
+          >
+            キャンセル
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleDisconnect}
+          >
+            接続を解除する
+          </button>
+        </div>
+      </AccessibleDialog>
 
       {/* 入力例読み込み確認ダイアログ */}
       <AccessibleDialog
         isOpen={showSampleConfirm}
         onClose={() => setShowSampleConfirm(false)}
         title="入力例（お試しデータ）を読み込みますか？"
-        description="いまの進み具合や記録が、記入例（お試しデータ）に置き換わります。あとから「保存データをすべて消去する」でいつでも空の状態に戻せます。"
+        description="いまの進み具合や記録が、記入例（お試しデータ）に置き換わります。"
         initialFocusRef={sampleCancelRef}
       >
         <div className="btn-row" style={{ marginTop: '1.2rem' }}>
@@ -422,8 +602,8 @@ export default function Settings() {
       <AccessibleDialog
         isOpen={showResetConfirm}
         onClose={() => setShowResetConfirm(false)}
-        title="すべてのデータを削除しますか？"
-        description="この操作を行うと、これまでに登録した準備の進捗、アンケートの回答、思い出、話し合い記録、保存したAPIキーなどがすべて消去され、空の初期状態に戻ります。"
+        title="クラウド上のデータも含めてすべて削除しますか？"
+        description="この操作を行うと、クラウドおよび端末に保存されたすべての記録・写真・相談カードが完全に消去され、元に戻せなくなります。"
         initialFocusRef={resetCancelRef}
       >
         <div className="btn-row" style={{ marginTop: '1.2rem' }}>
@@ -438,9 +618,10 @@ export default function Settings() {
           <button
             type="button"
             className="btn btn-danger"
+            disabled={resetting}
             onClick={handleReset}
           >
-            削除する
+            {resetting ? '削除しています…' : 'すべて消去する'}
           </button>
         </div>
       </AccessibleDialog>

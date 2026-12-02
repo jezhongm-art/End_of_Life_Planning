@@ -4,7 +4,8 @@ import { useApp } from '../shared/context/AppContext'
 import { Icon } from '../shared/components/SvgIcons'
 
 export default function More() {
-  const { state } = useApp()
+  const { state, consultCards, shareSettings } = useApp()
+  const openConsultCount = (consultCards || []).filter((c) => c.status === 'open').length
 
   return (
     <div className="screen-anim">
@@ -42,9 +43,13 @@ export default function More() {
           </div>
           <div className="r-main" style={{ display: 'block' }}>
             <span className="r-title">
-              家族との話し合い <span className="nowrap">（{state.talkLogs.length}件）</span>
+              家族との話し合い・共有 <span className="nowrap">（相談{openConsultCount}件 / 記録{state.talkLogs.length}件）</span>
             </span>
-            <span className="r-sub">話題の練習や記録を残します</span>
+            <span className="r-sub">
+              {shareSettings?.shareEnabled
+                ? '家族ルーム公開中・相談カードや記録を残します'
+                : '相談カード・家族ルーム共有・話し合い記録'}
+            </span>
           </div>
           <Icon name="chev" stroke className="chev" />
         </Link>

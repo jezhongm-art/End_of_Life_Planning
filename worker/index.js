@@ -1,4 +1,7 @@
 import { handleAiApiRequest } from './aiProxy.js'
+import { handleCloudNotebookRequest } from './cloudNotebook.js'
+import { handleFamilyRoomRequest } from './familyRoom.js'
+import { jsonResponse } from './httpUtils.js'
 
 export default {
   async fetch(request, env) {
@@ -6,7 +9,21 @@ export default {
 
     if (url.pathname.startsWith('/api/')) {
       try {
-        return await handleAiApiRequest(request, env)
+        if (url.pathname.startsWith('/api/ai/')) {
+          return await handleAiApiRequest(request, env)
+        }
+        if (
+          url.pathname === '/api/cloud/share' ||
+          url.pathname.startsWith('/api/family-room/') ||
+          url.pathname === '/api/consult-cards' ||
+          url.pathname.startsWith('/api/consult-cards/')
+        ) {
+          return await handleFamilyRoomRequest(request, env)
+        }
+        if (url.pathname.startsWith('/api/cloud/')) {
+          return await handleCloudNotebookRequest(request, env)
+        }
+        return jsonResponse({ ok: false, error: '指定されたAPIが見つかりません。' }, 404)
       } catch (err) {
         console.error(
           JSON.stringify({
@@ -15,19 +32,12 @@ export default {
             error: err instanceof Error ? err.message : 'unknown'
           })
         )
-        return new Response(
-          JSON.stringify({
+        return jsonResponse(
+          {
             ok: false,
             error: 'サーバーで予期しないエラーが発生しました。時間をおいて再度お試しください。'
-          }),
-          {
-            status: 500,
-            headers: {
-              'Content-Type': 'application/json; charset=utf-8',
-              'Cache-Control': 'no-store',
-              'X-Content-Type-Options': 'nosniff'
-            }
-          }
+          },
+          500
         )
       }
     }

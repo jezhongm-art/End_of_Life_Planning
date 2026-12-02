@@ -20,8 +20,37 @@ import {
   getStoredApiKey,
   saveStoredApiKey
 } from '../utils/geminiClient'
+import {
+  clearOwnerSession,
+  createConsultCard,
+  deleteCloudNotebook,
+  deleteConsultCard,
+  deleteMemoPhoto,
+  fetchCloudNotebook,
+  getOwnerSession,
+  initCloudNotebook,
+  recoverCloudNotebook,
+  replyConsultCard,
+  saveCloudNotebook,
+  saveOwnerSession,
+  updateConsultCardStatus,
+  updateShareSettings,
+  uploadMemoPhoto
+} from '../utils/cloudClient'
 
 const STORAGE_KEY = 'shukatsu_michishirube_react_v1'
+const DEFAULT_SHARE_SETTINGS = {
+  shareEnabled: false,
+  shareCode: null,
+  hasPasscode: false,
+  sharedScopes: {
+    items: false,
+    analysis: false,
+    wishes: true,
+    memos: true,
+    talkLogs: false
+  }
+}
 
 export { defaultState, sampleState, makeBlankItems }
 
@@ -46,14 +75,25 @@ function classifyStorageError(err) {
     return {
       type: 'quota',
       message:
-        '端末の保存容量がいっぱいのため、変更を保存できませんでした。不要な写真や記録を削除してから、もう一度お試しください。'
+        '端末の一時保存領域がいっぱいのため、変更をキャッシュできませんでした。不要な写真や記録を整理してください。'
     }
   }
   return {
     type: 'storage',
     message:
-      'ブラウザへの保存に失敗しました。プライベートブラウズや保存制限が有効な場合は変更が保持されないため、必要に応じて内容を控えてください。'
+      'ブラウザの一時保存に失敗しました。プライベートブラウズが有効な場合はセッションが保持されないことがあります。'
   }
+}
+
+function hasMeaningfulState(s) {
+  if (!s) return false
+  if (s.seenGuide || s.quizDone || s.quizPreview) return true
+  if (Object.keys(s.quizAnswers || {}).length > 0) return true
+  if ((s.wishes || []).length > 0) return true
+  if ((s.memos || []).length > 0) return true
+  if ((s.talkLogs || []).length > 0) return true
+  if (String(s.name || '').trim() !== '') return true
+  return Object.values(s.items || {}).some((it) => it?.state && it.state !== 'notyet')
 }
 
 function readInitialState() {
@@ -61,16 +101,22 @@ function readInitialState() {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      return { state: normalizeLoadedState(parsed), loadError: null }
+      const normalized = normalizeLoadedState(parsed)
+      return {
+        state: normalized,
+        loadError: null,
+        hasLegacyData: hasMeaningfulState(normalized)
+      }
     }
   } catch (e) {
     console.warn('Failed to load localStorage', e)
     return {
       state: defaultState(),
-      loadError: '保存データの読み込みに失敗したため、初期状態で表示しています。'
+      loadError: '保存データの読み込みに失敗したため、初期状態で表示しています。',
+      hasLegacyData: false
     }
   }
-  return { state: defaultState(), loadError: null }
+  return { state: defaultState(), loadError: null, hasLegacyData: false }
 }
 
 function withSyncedAnalysis(prev, nextItems) {
@@ -84,15 +130,50 @@ function withSyncedAnalysis(prev, nextItems) {
 
 export function AppProvider({ children }) {
   const [initial] = useState(() => readInitialState())
+  const [initialSession] = useState(() => getOwnerSession())
+
   const [loadError, setLoadError] = useState(initial.loadError)
   const [state, setState] = useState(initial.state)
+  const [hasLegacyData, setHasLegacyData] = useState(
+    !initialSession && initial.hasLegacyData
+  )
+
+  const [ownerSession, setOwnerSessionState] = useState(initialSession)
+  const [cloudStatus, setCloudStatus] = useState(
+    initialSession ? 'loading' : 'uninitialized'
+  )
+  const [cloudError, setCloudError] = useState(null)
+  const [conflictData, setConflictData] = useState(null)
+  const [lastSyncedAt, setLastSyncedAt] = useState(null)
+  const [shareSettings, setShareSettings] = useState(DEFAULT_SHARE_SETTINGS)
+  const [consultCards, setConsultCards] = useState([])
 
   const latestStateRef = useRef(state)
+  const ownerSessionRef = useRef(ownerSession)
+  const cloudStatusRef = useRef(cloudStatus)
+  const revisionRef = useRef(1)
+  const dirtyRef = useRef(false)
+  const syncTimerRef = useRef(null)
+  const inFlightSyncRef = useRef(false)
+  const pendingPhotoOpsRef = useRef(new Map())
+
   const [apiKey, setApiKey] = useState(() => getStoredApiKey())
   const [serverAiAvailable, setServerAiAvailable] = useState(false)
   const [saveError, setSaveError] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
   const toastTimerRef = useRef(null)
+
+  useEffect(() => {
+    latestStateRef.current = state
+  }, [state])
+
+  useEffect(() => {
+    ownerSessionRef.current = ownerSession
+  }, [ownerSession])
+
+  useEffect(() => {
+    cloudStatusRef.current = cloudStatus
+  }, [cloudStatus])
 
   useEffect(() => {
     let active = true
@@ -105,10 +186,6 @@ export function AppProvider({ children }) {
       active = false
     }
   }, [])
-
-  useEffect(() => {
-    latestStateRef.current = state
-  }, [state])
 
   // Apply data-ts on html
   useEffect(() => {
@@ -126,7 +203,7 @@ export function AppProvider({ children }) {
     }, 2800)
   }, [])
 
-  const persistState = useCallback((nextState) => {
+  const writeLocalCache = useCallback((nextState) => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState))
       setSaveError(null)
@@ -139,12 +216,222 @@ export function AppProvider({ children }) {
     }
   }, [])
 
+  const applyServerSnapshot = useCallback(
+    (res) => {
+      const normalized = normalizeLoadedState(res.state || defaultState())
+      revisionRef.current = Number(res.revision) || 1
+      dirtyRef.current = false
+      latestStateRef.current = normalized
+      setState(normalized)
+      writeLocalCache(normalized)
+
+      if (res.shareSettings) {
+        setShareSettings(res.shareSettings)
+      }
+      if (Array.isArray(res.consultCards)) {
+        setConsultCards(res.consultCards)
+      }
+      if (res.updatedAt) {
+        setLastSyncedAt(res.updatedAt)
+      }
+      if (res.recoveryCode && ownerSessionRef.current) {
+        const updatedSession = {
+          ...ownerSessionRef.current,
+          recoveryCode: res.recoveryCode,
+          notebookId: res.notebookId || ownerSessionRef.current.notebookId
+        }
+        saveOwnerSession(updatedSession)
+        setOwnerSessionState(updatedSession)
+      }
+      setCloudError(null)
+      setConflictData(null)
+      setCloudStatus('synced')
+    },
+    [writeLocalCache]
+  )
+
+  const handleUnauthorized = useCallback(() => {
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
+    }
+    dirtyRef.current = false
+    pendingPhotoOpsRef.current.clear()
+    clearOwnerSession()
+    setOwnerSessionState(null)
+    setCloudStatus('uninitialized')
+    setCloudError('接続期限が切れたため、控えIDと暗証番号で再度お入りください。')
+    toast('接続の有効期限が切れました。控えIDから入り直してください')
+  }, [toast])
+
+  const flushCloudSync = useCallback(async () => {
+    const session = ownerSessionRef.current
+    if (!session?.token) return false
+    if (inFlightSyncRef.current) return false
+    if (cloudStatusRef.current === 'conflict') return false
+
+    inFlightSyncRef.current = true
+    setCloudStatus('saving')
+    setCloudError(null)
+
+    try {
+      while (true) {
+        // 1) Process any queued photo uploads/deletes first
+        const photoEntries = Array.from(pendingPhotoOpsRef.current.entries())
+        for (const [memoId, op] of photoEntries) {
+          pendingPhotoOpsRef.current.delete(memoId)
+          try {
+            if (op.type === 'put' && op.dataUrl) {
+              await uploadMemoPhoto(session.token, memoId, op.dataUrl)
+            } else if (op.type === 'delete') {
+              await deleteMemoPhoto(session.token, memoId)
+            }
+          } catch (err) {
+            if (err?.status === 401) {
+              handleUnauthorized()
+              return false
+            }
+            // Re-queue transient network error; drop oversized error after warning
+            if (err?.status !== 413 && err?.status !== 400) {
+              pendingPhotoOpsRef.current.set(memoId, op)
+            }
+            setCloudStatus('error')
+            setCloudError(err?.message || '写真のクラウド保存に失敗しました。')
+            return false
+          }
+        }
+
+        // 2) Flush notebook JSON if dirty
+        if (!dirtyRef.current) {
+          break
+        }
+        const snapshot = latestStateRef.current
+        dirtyRef.current = false
+
+        try {
+          const res = await saveCloudNotebook(session.token, {
+            expectedRevision: revisionRef.current,
+            state: snapshot
+          })
+          revisionRef.current = Number(res.revision) || revisionRef.current + 1
+          setLastSyncedAt(res.updatedAt || new Date().toISOString())
+        } catch (err) {
+          if (err?.status === 401) {
+            handleUnauthorized()
+            return false
+          }
+          if (err?.status === 409) {
+            dirtyRef.current = true
+            setConflictData({
+              serverRevision: Number(err.data?.revision) || revisionRef.current + 1,
+              serverState: normalizeLoadedState(err.data?.state || defaultState()),
+              updatedAt: err.data?.updatedAt || null
+            })
+            setCloudStatus('conflict')
+            setCloudError(err.message)
+            return false
+          }
+          dirtyRef.current = true
+          setCloudStatus('error')
+          setCloudError(err?.message || 'クラウド保存に失敗しました。')
+          return false
+        }
+
+        if (!dirtyRef.current && pendingPhotoOpsRef.current.size === 0) {
+          break
+        }
+      }
+
+      setCloudStatus('synced')
+      setCloudError(null)
+      return true
+    } finally {
+      inFlightSyncRef.current = false
+    }
+  }, [handleUnauthorized])
+
+  const scheduleCloudSync = useCallback(() => {
+    if (!ownerSessionRef.current?.token) return
+    dirtyRef.current = true
+    if (cloudStatusRef.current !== 'conflict') {
+      setCloudStatus('saving')
+    }
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current)
+    }
+    syncTimerRef.current = setTimeout(() => {
+      syncTimerRef.current = null
+      flushCloudSync()
+    }, 350)
+  }, [flushCloudSync])
+
+  // Initial load from D1 + sync on tab visibility return
+  const loadFromCloud = useCallback(
+    async ({ silent = false } = {}) => {
+      const session = ownerSessionRef.current
+      if (!session?.token) return false
+      if (!silent) {
+        setCloudStatus('loading')
+      }
+      try {
+        const res = await fetchCloudNotebook(session.token)
+        if (!dirtyRef.current && pendingPhotoOpsRef.current.size === 0) {
+          applyServerSnapshot(res)
+        } else {
+          if (res.shareSettings) setShareSettings(res.shareSettings)
+          if (Array.isArray(res.consultCards)) setConsultCards(res.consultCards)
+        }
+        return true
+      } catch (err) {
+        if (err?.status === 401) {
+          handleUnauthorized()
+          return false
+        }
+        setCloudStatus('error')
+        setCloudError(err?.message || 'クラウドからの読み込みに失敗しました。')
+        return false
+      }
+    },
+    [applyServerSnapshot, handleUnauthorized]
+  )
+
+  useEffect(() => {
+    if (initialSession?.token) {
+      loadFromCloud()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        ownerSessionRef.current?.token &&
+        !dirtyRef.current &&
+        !inFlightSyncRef.current &&
+        pendingPhotoOpsRef.current.size === 0 &&
+        cloudStatusRef.current !== 'conflict'
+      ) {
+        loadFromCloud({ silent: true })
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [loadFromCloud])
+
   const commitState = useCallback(
     (updater, options = {}) => {
-      const { successMessage, resolveMessage, abortOnSaveError = false } = options
+      const {
+        successMessage,
+        resolveMessage,
+        abortOnSaveError = false,
+        skipCloudSync = false
+      } = options
       const prev = latestStateRef.current
       const nextState = typeof updater === 'function' ? updater(prev) : updater
-      const ok = persistState(nextState)
+      const ok = writeLocalCache(nextState)
 
       if (!ok && abortOnSaveError) {
         toast('保存に失敗しました。画面上部のエラー案内をご確認ください。')
@@ -154,6 +441,10 @@ export function AppProvider({ children }) {
       latestStateRef.current = nextState
       setState(nextState)
 
+      if (!skipCloudSync && ownerSessionRef.current?.token) {
+        scheduleCloudSync()
+      }
+
       if (ok) {
         const msg = resolveMessage ? resolveMessage(nextState, prev) : successMessage
         if (msg) toast(msg)
@@ -162,20 +453,229 @@ export function AppProvider({ children }) {
       }
       return ok
     },
-    [persistState, toast]
+    [scheduleCloudSync, toast, writeLocalCache]
   )
 
   const clearSaveError = () => setSaveError(null)
   const clearLoadError = () => setLoadError(null)
 
-  const retrySave = () => {
-    const ok = persistState(latestStateRef.current)
-    if (ok) {
-      toast('保存に成功しました')
-    } else {
-      toast('再保存に失敗しました。容量または設定をご確認ください。')
+  const retrySave = async () => {
+    writeLocalCache(latestStateRef.current)
+    if (ownerSessionRef.current?.token) {
+      const ok = await flushCloudSync()
+      if (ok) {
+        toast('クラウドへの保存に成功しました')
+      } else {
+        toast('クラウドへの保存に失敗しました。通信状況をご確認ください')
+      }
+      return ok
     }
+    return true
+  }
+
+  const syncCloudNow = async () => {
+    if (!ownerSessionRef.current?.token) return false
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
+    }
+    if (dirtyRef.current || pendingPhotoOpsRef.current.size > 0) {
+      const ok = await flushCloudSync()
+      if (ok) {
+        await loadFromCloud({ silent: true })
+        toast('クラウドと同期しました')
+      }
+      return ok
+    }
+    const ok = await loadFromCloud({ silent: false })
+    if (ok) toast('最新のクラウドデータを読み込みました')
     return ok
+  }
+
+  const createCloudAccount = async ({ pin, name, textSize, importLocalData = true }) => {
+    const base = importLocalData ? latestStateRef.current : defaultState()
+    const trimmedName = String(name || '').trim()
+    const targetState = normalizeLoadedState({
+      ...base,
+      name: trimmedName || base.name || '',
+      textSize: textSize || base.textSize || '2',
+      seenGuide: true
+    })
+
+    const photos = (targetState.memos || [])
+      .filter((m) => typeof m.image === 'string' && m.image.startsWith('data:image/'))
+      .map((m) => ({ memoId: String(m.id), dataUrl: m.image }))
+
+    const res = await initCloudNotebook({
+      pin,
+      name: targetState.name,
+      textSize: targetState.textSize,
+      initialState: targetState,
+      photos
+    })
+
+    const newSession = {
+      token: res.ownerToken,
+      notebookId: res.notebookId,
+      recoveryCode: res.recoveryCode
+    }
+    saveOwnerSession(newSession)
+    ownerSessionRef.current = newSession
+    setOwnerSessionState(newSession)
+    setHasLegacyData(false)
+    applyServerSnapshot(res)
+    return { ok: true, recoveryCode: res.recoveryCode }
+  }
+
+  const recoverCloudAccount = async ({ recoveryCode, pin }) => {
+    const res = await recoverCloudNotebook({ recoveryCode, pin })
+    const newSession = {
+      token: res.ownerToken,
+      notebookId: res.notebookId,
+      recoveryCode: res.recoveryCode
+    }
+    saveOwnerSession(newSession)
+    ownerSessionRef.current = newSession
+    setOwnerSessionState(newSession)
+    setHasLegacyData(false)
+    applyServerSnapshot(res)
+    toast('クラウドのノートを開きました')
+    return { ok: true }
+  }
+
+  const resolveCloudConflict = async (choice) => {
+    if (!conflictData) return false
+    if (choice === 'server') {
+      const nextState = normalizeLoadedState(conflictData.serverState)
+      revisionRef.current = conflictData.serverRevision
+      dirtyRef.current = false
+      pendingPhotoOpsRef.current.clear()
+      latestStateRef.current = nextState
+      setState(nextState)
+      writeLocalCache(nextState)
+      setConflictData(null)
+      setCloudError(null)
+      await loadFromCloud({ silent: false })
+      toast('クラウド上の最新データを反映しました')
+      return true
+    }
+
+    if (choice === 'local') {
+      revisionRef.current = conflictData.serverRevision
+      setConflictData(null)
+      setCloudError(null)
+      dirtyRef.current = true
+      const ok = await flushCloudSync()
+      if (ok) toast('この端末の内容でクラウドを更新しました')
+      return ok
+    }
+    return false
+  }
+
+  const disconnectLocalDevice = () => {
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
+    }
+    dirtyRef.current = false
+    pendingPhotoOpsRef.current.clear()
+    clearOwnerSession()
+    ownerSessionRef.current = null
+    setOwnerSessionState(null)
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // ignore
+    }
+    clearStoredApiKey()
+    setApiKey('')
+    const blank = defaultState()
+    latestStateRef.current = blank
+    setState(blank)
+    setShareSettings(DEFAULT_SHARE_SETTINGS)
+    setConsultCards([])
+    setConflictData(null)
+    setCloudError(null)
+    setHasLegacyData(false)
+    setCloudStatus('uninitialized')
+    toast('この端末の接続を解除しました（クラウドのデータは残っています）')
+  }
+
+  const updateCloudPin = async ({ currentPin, newPin }) => {
+    const session = ownerSessionRef.current
+    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    await changeCloudPin(session.token, { currentPin, newPin })
+    toast('暗証番号を変更しました')
+    return true
+  }
+
+  const saveShareSettings = async (payload) => {
+    const session = ownerSessionRef.current
+    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    const res = await updateShareSettings(session.token, payload)
+    if (res.shareSettings) {
+      setShareSettings(res.shareSettings)
+    }
+    return res.shareSettings
+  }
+
+  const refreshConsultCards = async () => {
+    return loadFromCloud({ silent: true })
+  }
+
+  const sendConsultCard = async ({ topicTag, title, body }) => {
+    const session = ownerSessionRef.current
+    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    const res = await createConsultCard(session.token, { topicTag, title, body })
+    if (res.card) {
+      setConsultCards((prev) => [res.card, ...prev])
+    }
+    toast('相談カードをご家族へ送りました')
+    return res.card
+  }
+
+  const replyToConsultCard = async (cardId, body) => {
+    const session = ownerSessionRef.current
+    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    const res = await replyConsultCard(session.token, cardId, { body })
+    if (res.reply) {
+      setConsultCards((prev) =>
+        prev.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                updatedAt: res.updatedAt || c.updatedAt,
+                replies: [...(c.replies || []), res.reply]
+              }
+            : c
+        )
+      )
+    }
+    toast('お返事を送りました')
+    return res.reply
+  }
+
+  const toggleConsultCardStatus = async (cardId, nextStatus) => {
+    const session = ownerSessionRef.current
+    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    const res = await updateConsultCardStatus(session.token, cardId, nextStatus)
+    setConsultCards((prev) =>
+      prev.map((c) =>
+        c.id === cardId
+          ? { ...c, status: res.status || nextStatus, updatedAt: res.updatedAt || c.updatedAt }
+          : c
+      )
+    )
+    toast(nextStatus === 'resolved' ? '相談を「まとまった」にしました' : '相談を「話し合い中」に戻しました')
+    return res
+  }
+
+  const removeConsultCard = async (cardId) => {
+    const session = ownerSessionRef.current
+    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    await deleteConsultCard(session.token, cardId)
+    setConsultCards((prev) => prev.filter((c) => c.id !== cardId))
+    toast('相談カードを削除しました')
   }
 
   const updateItemStatus = (itemId, newState, options = { syncSteps: true }) => {
@@ -246,7 +746,12 @@ export function AppProvider({ children }) {
 
   const cycleTextSize = () => {
     const labels = { '1': '標準', '2': '大きめ', '3': '特大' }
-    const next = latestStateRef.current.textSize === '1' ? '2' : latestStateRef.current.textSize === '2' ? '3' : '1'
+    const next =
+      latestStateRef.current.textSize === '1'
+        ? '2'
+        : latestStateRef.current.textSize === '2'
+          ? '3'
+          : '1'
     return commitState(
       (prev) => ({ ...prev, textSize: next }),
       { successMessage: `文字サイズを「${labels[next]}」に変更しました` }
@@ -383,14 +888,18 @@ export function AppProvider({ children }) {
   }
 
   const addMemo = ({ cat, title, text, tag, image }) => {
+    const memoId = `m_${Date.now()}`
     const newMemo = {
-      id: `m_${Date.now()}`,
+      id: memoId,
       cat,
       title,
       text,
       image: image || null,
       date: new Date().toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' }),
       tag: tag || ''
+    }
+    if (image && ownerSessionRef.current?.token) {
+      pendingPhotoOpsRef.current.set(memoId, { type: 'put', dataUrl: image })
     }
     return commitState(
       (prev) => ({
@@ -402,6 +911,14 @@ export function AppProvider({ children }) {
   }
 
   const updateMemo = (id, partial) => {
+    const prevMemo = latestStateRef.current.memos.find((m) => m.id === id)
+    if (partial.image !== undefined && ownerSessionRef.current?.token) {
+      if (partial.image) {
+        pendingPhotoOpsRef.current.set(id, { type: 'put', dataUrl: partial.image })
+      } else if (prevMemo?.image) {
+        pendingPhotoOpsRef.current.set(id, { type: 'delete' })
+      }
+    }
     return commitState(
       (prev) => ({
         ...prev,
@@ -412,6 +929,10 @@ export function AppProvider({ children }) {
   }
 
   const deleteMemo = (id) => {
+    const prevMemo = latestStateRef.current.memos.find((m) => m.id === id)
+    if (prevMemo?.image && ownerSessionRef.current?.token) {
+      pendingPhotoOpsRef.current.set(id, { type: 'delete' })
+    }
     return commitState(
       (prev) => ({
         ...prev,
@@ -457,7 +978,12 @@ export function AppProvider({ children }) {
   }
 
   const loadBlankPreset = () => {
-    const blank = defaultState()
+    const blank = { ...defaultState(), seenGuide: Boolean(ownerSessionRef.current) }
+    latestStateRef.current.memos.forEach((m) => {
+      if (m.image && ownerSessionRef.current?.token) {
+        pendingPhotoOpsRef.current.set(m.id, { type: 'delete' })
+      }
+    })
     return commitState(blank, { successMessage: '最初の状態に戻しました' })
   }
 
@@ -489,7 +1015,28 @@ export function AppProvider({ children }) {
     return true
   }
 
-  const resetAllData = () => {
+  const resetAllData = async () => {
+    const session = ownerSessionRef.current
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
+    }
+    dirtyRef.current = false
+    pendingPhotoOpsRef.current.clear()
+
+    if (session?.token) {
+      try {
+        await deleteCloudNotebook(session.token)
+      } catch (err) {
+        toast(err?.message || 'クラウドデータの削除に失敗しました。もう一度お試しください')
+        return false
+      }
+    }
+
+    clearOwnerSession()
+    ownerSessionRef.current = null
+    setOwnerSessionState(null)
+
     try {
       localStorage.removeItem(STORAGE_KEY)
       setSaveError(null)
@@ -501,7 +1048,14 @@ export function AppProvider({ children }) {
     const blank = defaultState()
     latestStateRef.current = blank
     setState(blank)
-    toast('すべての保存データを消去しました')
+    setShareSettings(DEFAULT_SHARE_SETTINGS)
+    setConsultCards([])
+    setConflictData(null)
+    setCloudError(null)
+    setHasLegacyData(false)
+    setCloudStatus('uninitialized')
+    toast('クラウドと端末のデータをすべて消去しました')
+    return true
   }
 
   const calcProgress = () => computeHomeProgress(state)
@@ -510,6 +1064,27 @@ export function AppProvider({ children }) {
 
   const value = {
     state,
+    ownerSession,
+    hasOwnerSession: Boolean(ownerSession?.token),
+    hasLegacyData,
+    cloudStatus,
+    cloudError,
+    conflictData,
+    lastSyncedAt,
+    shareSettings,
+    consultCards,
+    createCloudAccount,
+    recoverCloudAccount,
+    syncCloudNow,
+    resolveCloudConflict,
+    disconnectLocalDevice,
+    updateCloudPin,
+    saveShareSettings,
+    refreshConsultCards,
+    sendConsultCard,
+    replyToConsultCard,
+    toggleConsultCardStatus,
+    removeConsultCard,
     apiKey,
     hasPersonalApiKey: Boolean(apiKey),
     serverAiAvailable,

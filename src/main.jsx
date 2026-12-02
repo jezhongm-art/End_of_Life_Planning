@@ -18,6 +18,7 @@ import ItemDetail from './memberB/ItemDetail'
 import ItemInfo from './memberB/ItemInfo'
 import Memories from './memberB/Memories'
 import FamilyTalk from './memberB/FamilyTalk'
+import FamilyRoom from './memberB/FamilyRoom'
 
 import Settings from './memberC/Settings'
 
@@ -38,6 +39,7 @@ const router = createHashRouter([
       { path: 'items/info', element: <ItemInfo /> },
       { path: 'memories', element: <Memories /> },
       { path: 'family', element: <FamilyTalk /> },
+      { path: 'family-room', element: <FamilyRoom /> },
       { path: 'settings', element: <Settings /> },
       { path: '*', element: <Navigate to="/" replace /> }
     ]
