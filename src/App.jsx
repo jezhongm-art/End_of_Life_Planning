@@ -145,7 +145,7 @@ export default function App() {
             className="btn btn-primary btn-block"
             onClick={() => resolveCloudConflict('server')}
           >
-            クラウドの最新データを読み込む（おすすめ）
+            最新の記録を読み込む（おすすめ）
           </button>
           <button
             type="button"

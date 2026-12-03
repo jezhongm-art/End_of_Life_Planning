@@ -105,7 +105,7 @@ export function RecoveryCardModal({
 
         {targetUrl && (
           <div className="url-preview-box">
-            <span className="smallcap">専用URL</span>
+            <span className="smallcap">{isInvite ? '招待リンク' : '引き継ぎ用リンク'}</span>
             <p className="url-preview-text">{targetUrl}</p>
           </div>
         )}
@@ -118,18 +118,18 @@ export function RecoveryCardModal({
           onClick={() =>
             handleCopy(
               isInvite ? targetUrl : code,
-              isInvite ? '招待URL' : '控えID'
+              isInvite ? '招待リンク' : '控えID'
             )
           }
         >
-          {isInvite ? '招待URLをコピー' : '控えIDをコピー'}
+          {isInvite ? '招待リンクをコピー' : '控えIDをコピー'}
         </button>
         <button
           type="button"
           className="btn btn-ghost btn-small"
           onClick={() => window.print()}
         >
-          印刷・PDF保存する
+          印刷する
         </button>
       </div>
 

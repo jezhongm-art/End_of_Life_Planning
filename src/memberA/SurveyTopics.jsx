@@ -157,7 +157,7 @@ export default function SurveyTopics() {
           </button>
 
           <p style={{ textAlign: 'center', fontSize: '.84rem', color: 'var(--muted)', marginTop: '.65rem' }}>
-            ※ お答えはクラウド上に自動で安全に保存され、ご家族へ勝手に公開されることはありません。
+            ※ お答えは自動で安全に保存され、ご家族へ勝手に公開されることはありません。
           </p>
         </div>
       )}

@@ -95,8 +95,6 @@ export default function Settings() {
   const {
     state,
     ownerSession,
-    cloudStatus,
-    syncCloudNow,
     updateCloudPin,
     disconnectLocalDevice,
     apiKey,
@@ -240,33 +238,21 @@ export default function Settings() {
 
   return (
     <div className="screen-anim">
-      {/* クラウド保存・引き継ぎ控え */}
+      {/* 引き継ぎ用の控え */}
       <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
-          <h3 className="card-title" style={{ fontSize: '1.04rem' }}>クラウド保存と引き継ぎ控え</h3>
-          <span className={`st ${cloudStatus === 'synced' ? 's-done' : 's-doing'}`}>
-            {cloudStatus === 'synced' ? '✓ 同期済み' : cloudStatus === 'saving' ? '保存中…' : 'クラウド接続中'}
-          </span>
-        </div>
+        <h3 className="card-title" style={{ fontSize: '1.04rem' }}>引き継ぎ用の控え（機種変更のとき）</h3>
 
         <p className="card-sub">
           あなたの控えID：<strong>{ownerSession?.recoveryCode || '---'}</strong>
         </p>
 
-        <div className="btn-row" style={{ marginTop: '.75rem' }}>
+        <div style={{ marginTop: '.75rem' }}>
           <button
             type="button"
-            className="btn btn-primary btn-small"
+            className="btn btn-primary btn-block"
             onClick={() => setShowRecoveryModal(true)}
           >
             控えカード・QRを表示／印刷
-          </button>
-          <button
-            type="button"
-            className="btn btn-sub btn-small"
-            onClick={syncCloudNow}
-          >
-            今すぐクラウドと同期する
           </button>
         </div>
 
@@ -323,7 +309,7 @@ export default function Settings() {
 
             <div style={{ marginTop: '1rem', paddingTop: '.85rem', borderTop: '1px solid var(--line)' }}>
               <p className="note" style={{ marginTop: 0 }}>
-                クラウド上のデータは残したまま、この端末の接続だけを解除して別の控えIDで入り直せます。
+                記録した内容は残したまま、この端末での利用を終えて別の控えIDで入り直せます。
               </p>
               <button
                 type="button"
@@ -331,7 +317,7 @@ export default function Settings() {
                 style={{ marginTop: '.5rem' }}
                 onClick={() => setShowDisconnectConfirm(true)}
               >
-                この端末の接続を解除する（クラウドは残ります）
+                この端末での利用を終える（記録は残ります）
               </button>
             </div>
           </div>
@@ -525,7 +511,7 @@ export default function Settings() {
           データの完全消去
         </h3>
         <p className="card-sub">
-          クラウド上に保存されている進み具合・アンケートのお答え・思い出・相談カード・話し合い記録をすべて完全に消去します（元に戻せません）。
+          保存されている進み具合・アンケートのお答え・思い出・相談カード・話し合い記録をすべて完全に消去します（元に戻せません）。
         </p>
         <div style={{ marginTop: '.7rem' }}>
           <button
@@ -533,7 +519,7 @@ export default function Settings() {
             className="btn btn-danger btn-block"
             onClick={() => setShowResetConfirm(true)}
           >
-            クラウドと端末のデータをすべて消去する
+            保存データをすべて消去する
           </button>
         </div>
       </section>
@@ -550,8 +536,8 @@ export default function Settings() {
       <AccessibleDialog
         isOpen={showDisconnectConfirm}
         onClose={() => setShowDisconnectConfirm(false)}
-        title="この端末の接続を解除しますか？"
-        description="クラウド上のデータはそのまま残ります。あとから「控えID」と「暗証番号」を入力すると、いつでも続きを開けます。"
+        title="この端末での利用を終えますか？"
+        description="記録した内容はそのまま残ります。あとから「控えID」と「暗証番号」を入力すると、いつでも続きを開けます。"
       >
         <div className="btn-row" style={{ marginTop: '1.2rem' }}>
           <button
@@ -566,7 +552,7 @@ export default function Settings() {
             className="btn btn-primary"
             onClick={handleDisconnect}
           >
-            接続を解除する
+            利用を終える
           </button>
         </div>
       </AccessibleDialog>
@@ -602,8 +588,8 @@ export default function Settings() {
       <AccessibleDialog
         isOpen={showResetConfirm}
         onClose={() => setShowResetConfirm(false)}
-        title="クラウド上のデータも含めてすべて削除しますか？"
-        description="この操作を行うと、クラウドおよび端末に保存されたすべての記録・写真・相談カードが完全に消去され、元に戻せなくなります。"
+        title="すべてのデータを削除しますか？"
+        description="この操作を行うと、保存されているすべての記録・写真・相談カードが完全に消去され、元に戻せなくなります。"
         initialFocusRef={resetCancelRef}
       >
         <div className="btn-row" style={{ marginTop: '1.2rem' }}>

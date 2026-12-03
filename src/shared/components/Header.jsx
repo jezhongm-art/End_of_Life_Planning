@@ -6,7 +6,7 @@ import { Icon } from './SvgIcons'
 export function Header({ title, showBack, isFamilyRoom = false }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { state, cycleTextSize, hasOwnerSession, cloudStatus, syncCloudNow } = useApp()
+  const { state, cycleTextSize } = useApp()
 
   const isHome = location.pathname === '/'
   const shouldShowBack = showBack !== undefined ? showBack : !isHome
@@ -23,23 +23,6 @@ export function Header({ title, showBack, isFamilyRoom = false }) {
     '2': '大きめ',
     '3': '特大'
   }[currentSize]
-
-  const cloudBadge = (() => {
-    if (isFamilyRoom || !hasOwnerSession) return null
-    switch (cloudStatus) {
-      case 'saving':
-        return { cls: 'cloud-pill saving', label: '保存中…' }
-      case 'loading':
-        return { cls: 'cloud-pill saving', label: '読込中…' }
-      case 'error':
-      case 'conflict':
-        return { cls: 'cloud-pill warn', label: '再保存' }
-      case 'synced':
-        return { cls: 'cloud-pill synced', label: 'Cloud保存済' }
-      default:
-        return null
-    }
-  })()
 
   return (
     <header className="top">
@@ -71,17 +54,6 @@ export function Header({ title, showBack, isFamilyRoom = false }) {
       )}
 
       <div className="top-actions">
-        {cloudBadge && (
-          <button
-            type="button"
-            className={cloudBadge.cls}
-            onClick={syncCloudNow}
-            title="クラウドと最新状態を確認します"
-            aria-label={`クラウド保存の状態：${cloudBadge.label}（押すと今すぐ同期します）`}
-          >
-            {cloudBadge.label}
-          </button>
-        )}
         <button
           type="button"
           className="textsize-btn"

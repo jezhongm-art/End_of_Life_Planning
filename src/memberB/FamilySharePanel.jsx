@@ -134,7 +134,7 @@ export function FamilySharePanel() {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(inviteUrl)
-        toast('家族ルームの招待URLをコピーしました')
+        toast('家族ルームの招待リンクをコピーしました')
       } else {
         toast('お使いのブラウザでは自動コピーに対応していません。QR・詳細ボタンからご確認ください')
       }
@@ -223,7 +223,7 @@ export function FamilySharePanel() {
         <section className="card" style={{ marginTop: '1rem' }}>
           <h3 className="card-title" style={{ fontSize: '1.02rem' }}>ご家族への招待リンク・QR</h3>
           <p className="card-sub">
-            LINEやメールで下のURLを送るか、QRコードをご家族のスマホで読み取ってもらってください。
+            LINEやメールで下のリンクを送るか、QRコードをご家族のスマホで読み取ってもらってください。
           </p>
 
           <div className="url-preview-box" style={{ marginTop: '.65rem' }}>
@@ -237,7 +237,7 @@ export function FamilySharePanel() {
               className="btn btn-primary btn-small"
               onClick={handleCopyInvite}
             >
-              招待URLをコピー
+              招待リンクをコピー
             </button>
             <button
               type="button"

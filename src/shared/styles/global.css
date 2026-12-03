@@ -1794,36 +1794,7 @@ html[data-ts="3"] .statusgrid {
   }
 }
 
-/* Cloud save status pill, family room & consultation cards */
-.cloud-pill {
-  height: 2.35rem;
-  padding: 0 .62rem;
-  border-radius: 999px;
-  border: 1.5px solid var(--line-strong);
-  background: var(--surface-2);
-  color: var(--ink);
-  font-family: var(--font-head);
-  font-weight: 700;
-  font-size: .76rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.cloud-pill.synced {
-  border-color: var(--brand-tint-2);
-  background: var(--brand-tint);
-  color: var(--brand-deep);
-}
-.cloud-pill.saving {
-  border-color: #e4cd97;
-  background: var(--amber-tint);
-  color: var(--amber);
-}
-.cloud-pill.warn {
-  border-color: var(--rose);
-  background: var(--rose-tint);
-  color: var(--rose);
-}
-
+/* Family room & consultation cards */
 .check-inline {
   display: flex;
   align-items: center;
@@ -2031,7 +2002,6 @@ html[data-ts="3"] .statusgrid {
 }
 
 @media (max-width: 430px) {
-  .cloud-pill { height: 2.35rem; padding: 0 .45rem; font-size: .7rem; }
   .reply-form { flex-direction: column; align-items: stretch; }
 }
 

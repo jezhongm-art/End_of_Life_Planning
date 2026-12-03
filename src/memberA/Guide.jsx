@@ -71,7 +71,7 @@ export default function Guide() {
       setPendingNextRoute(nextRoute)
       setCreatedRecoveryCode(res.recoveryCode)
     } catch (err) {
-      setErrorMsg(err?.message || 'クラウドノートの作成に失敗しました。')
+      setErrorMsg(err?.message || 'ノートの作成に失敗しました。')
     } finally {
       setSubmitting(false)
     }
@@ -164,7 +164,7 @@ export default function Guide() {
               <strong>いま必要な準備がわかる</strong>（優先して始めるものが決まります）
             </li>
             <li>
-              <strong>クラウドに自動で安全に保存</strong>（ご家族へは許可した項目だけを共有できます）
+              <strong>入力した内容は自動で保存</strong>（ご家族へは許可した項目だけを共有できます）
             </li>
           </ol>
         </section>
@@ -256,7 +256,7 @@ export default function Guide() {
             <strong>いま必要な準備がわかる</strong>（優先して進めるものが自動で決まります）
           </li>
           <li>
-            <strong>安心の自動クラウド保存</strong>（機種変更時も暗証番号だけで簡単に続きを開けます）
+            <strong>入力した内容は自動で保存</strong>（機種変更しても暗証番号で続きを開けます）
           </li>
         </ol>
       </section>
@@ -266,7 +266,7 @@ export default function Guide() {
         className="segtabs"
         style={{ marginTop: '1rem' }}
         role="tablist"
-        aria-label="クラウド利用方法の選択"
+        aria-label="はじめ方の選択"
       >
         <button
           type="button"
@@ -297,7 +297,7 @@ export default function Guide() {
       {/* 5. 新規アカウント作成フォーム */}
       {setupMode === 'create' ? (
         <section className="card">
-          <h3 className="card-title">あなた専用のクラウドノートを作る</h3>
+          <h3 className="card-title">あなたのノートを作る</h3>
           <p className="card-sub">
             面倒なメールアドレスの登録は一切不要です。引き継ぎ用の「暗証番号（4〜6桁の数字）」だけ決めてお始めください。
           </p>
@@ -314,7 +314,7 @@ export default function Guide() {
                     checked={importLocalData}
                     onChange={(e) => setImportLocalData(e.target.checked)}
                   />
-                  <span>これまでの記録・写真を引き継いでクラウドに保存する</span>
+                  <span>これまでの記録・写真を引き継いで始める</span>
                 </label>
               </div>
             </div>

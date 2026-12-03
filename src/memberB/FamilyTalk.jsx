@@ -624,7 +624,7 @@ export default function FamilyTalk() {
           <section className="card">
             <h3 className="card-title" style={{ fontSize: '1.02rem' }}>話し合いを記録する</h3>
             <p className="card-sub">
-              ご家族と話したことや決まったことを、クラウドのノートに記録します。
+              ご家族と話したことや決まったことを、ノートに記録します。
             </p>
             <form onSubmit={handleSaveLog} style={{ marginTop: '.75rem' }}>
               <div>

@@ -75,13 +75,13 @@ function classifyStorageError(err) {
     return {
       type: 'quota',
       message:
-        '端末の一時保存領域がいっぱいのため、変更をキャッシュできませんでした。不要な写真や記録を整理してください。'
+        '端末の保存容量がいっぱいのため、変更を保存できませんでした。不要な写真や記録を整理してください。'
     }
   }
   return {
     type: 'storage',
     message:
-      'ブラウザの一時保存に失敗しました。プライベートブラウズが有効な場合はセッションが保持されないことがあります。'
+      'ブラウザへの保存に失敗しました。プライベートブラウズが有効な場合は記録が保持されないことがあります。'
   }
 }
 
@@ -296,7 +296,7 @@ export function AppProvider({ children }) {
               pendingPhotoOpsRef.current.set(memoId, op)
             }
             setCloudStatus('error')
-            setCloudError(err?.message || '写真のクラウド保存に失敗しました。')
+            setCloudError(err?.message || '写真の保存に失敗しました。')
             return false
           }
         }
@@ -333,7 +333,7 @@ export function AppProvider({ children }) {
           }
           dirtyRef.current = true
           setCloudStatus('error')
-          setCloudError(err?.message || 'クラウド保存に失敗しました。')
+          setCloudError(err?.message || '保存に失敗しました。')
           return false
         }
 
@@ -388,7 +388,7 @@ export function AppProvider({ children }) {
           return false
         }
         setCloudStatus('error')
-        setCloudError(err?.message || 'クラウドからの読み込みに失敗しました。')
+        setCloudError(err?.message || '記録の読み込みに失敗しました。')
         return false
       }
     },
@@ -464,9 +464,9 @@ export function AppProvider({ children }) {
     if (ownerSessionRef.current?.token) {
       const ok = await flushCloudSync()
       if (ok) {
-        toast('クラウドへの保存に成功しました')
+        toast('保存しました')
       } else {
-        toast('クラウドへの保存に失敗しました。通信状況をご確認ください')
+        toast('保存に失敗しました。インターネットの接続をお確かめください')
       }
       return ok
     }
@@ -483,12 +483,12 @@ export function AppProvider({ children }) {
       const ok = await flushCloudSync()
       if (ok) {
         await loadFromCloud({ silent: true })
-        toast('クラウドと同期しました')
+        toast('最新の状態に更新しました')
       }
       return ok
     }
     const ok = await loadFromCloud({ silent: false })
-    if (ok) toast('最新のクラウドデータを読み込みました')
+    if (ok) toast('最新の記録を読み込みました')
     return ok
   }
 
@@ -539,7 +539,7 @@ export function AppProvider({ children }) {
     setOwnerSessionState(newSession)
     setHasLegacyData(false)
     applyServerSnapshot(res)
-    toast('クラウドのノートを開きました')
+    toast('ノートの続きを開きました')
     return { ok: true }
   }
 
@@ -556,7 +556,7 @@ export function AppProvider({ children }) {
       setConflictData(null)
       setCloudError(null)
       await loadFromCloud({ silent: false })
-      toast('クラウド上の最新データを反映しました')
+      toast('最新の記録を反映しました')
       return true
     }
 
@@ -566,7 +566,7 @@ export function AppProvider({ children }) {
       setCloudError(null)
       dirtyRef.current = true
       const ok = await flushCloudSync()
-      if (ok) toast('この端末の内容でクラウドを更新しました')
+      if (ok) toast('この画面の内容で保存しました')
       return ok
     }
     return false
@@ -598,12 +598,12 @@ export function AppProvider({ children }) {
     setCloudError(null)
     setHasLegacyData(false)
     setCloudStatus('uninitialized')
-    toast('この端末の接続を解除しました（クラウドのデータは残っています）')
+    toast('この端末での利用を終えました（記録は残っています）')
   }
 
   const updateCloudPin = async ({ currentPin, newPin }) => {
     const session = ownerSessionRef.current
-    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    if (!session?.token) throw new Error('ノートが開かれていません。もう一度開き直してください。')
     await changeCloudPin(session.token, { currentPin, newPin })
     toast('暗証番号を変更しました')
     return true
@@ -611,7 +611,7 @@ export function AppProvider({ children }) {
 
   const saveShareSettings = async (payload) => {
     const session = ownerSessionRef.current
-    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    if (!session?.token) throw new Error('ノートが開かれていません。もう一度開き直してください。')
     const res = await updateShareSettings(session.token, payload)
     if (res.shareSettings) {
       setShareSettings(res.shareSettings)
@@ -625,7 +625,7 @@ export function AppProvider({ children }) {
 
   const sendConsultCard = async ({ topicTag, title, body }) => {
     const session = ownerSessionRef.current
-    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    if (!session?.token) throw new Error('ノートが開かれていません。もう一度開き直してください。')
     const res = await createConsultCard(session.token, { topicTag, title, body })
     if (res.card) {
       setConsultCards((prev) => [res.card, ...prev])
@@ -636,7 +636,7 @@ export function AppProvider({ children }) {
 
   const replyToConsultCard = async (cardId, body) => {
     const session = ownerSessionRef.current
-    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    if (!session?.token) throw new Error('ノートが開かれていません。もう一度開き直してください。')
     const res = await replyConsultCard(session.token, cardId, { body })
     if (res.reply) {
       setConsultCards((prev) =>
@@ -657,7 +657,7 @@ export function AppProvider({ children }) {
 
   const toggleConsultCardStatus = async (cardId, nextStatus) => {
     const session = ownerSessionRef.current
-    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    if (!session?.token) throw new Error('ノートが開かれていません。もう一度開き直してください。')
     const res = await updateConsultCardStatus(session.token, cardId, nextStatus)
     setConsultCards((prev) =>
       prev.map((c) =>
@@ -672,7 +672,7 @@ export function AppProvider({ children }) {
 
   const removeConsultCard = async (cardId) => {
     const session = ownerSessionRef.current
-    if (!session?.token) throw new Error('クラウドに接続されていません。')
+    if (!session?.token) throw new Error('ノートが開かれていません。もう一度開き直してください。')
     await deleteConsultCard(session.token, cardId)
     setConsultCards((prev) => prev.filter((c) => c.id !== cardId))
     toast('相談カードを削除しました')
@@ -1028,7 +1028,7 @@ export function AppProvider({ children }) {
       try {
         await deleteCloudNotebook(session.token)
       } catch (err) {
-        toast(err?.message || 'クラウドデータの削除に失敗しました。もう一度お試しください')
+        toast(err?.message || 'データの削除に失敗しました。もう一度お試しください')
         return false
       }
     }
@@ -1054,7 +1054,7 @@ export function AppProvider({ children }) {
     setCloudError(null)
     setHasLegacyData(false)
     setCloudStatus('uninitialized')
-    toast('クラウドと端末のデータをすべて消去しました')
+    toast('すべてのデータを消去しました')
     return true
   }
 

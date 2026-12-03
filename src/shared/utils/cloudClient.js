@@ -94,7 +94,7 @@ async function apiRequest(path, { method = 'GET', body, token } = {}) {
     })
   } catch {
     throw new CloudApiError(
-      'サーバーに接続できませんでした。インターネットの接続状態をお確かめのうえ、もう一度お試しください。',
+      '通信できませんでした。インターネットの接続状態をお確かめのうえ、もう一度お試しください。',
       { status: 0, code: 'NETWORK_ERROR' }
     )
   }
@@ -102,7 +102,7 @@ async function apiRequest(path, { method = 'GET', body, token } = {}) {
   const contentType = (response.headers.get('content-type') || '').toLowerCase()
   if (!contentType.includes('application/json')) {
     throw new CloudApiError(
-      'クラウド保存機能は現在公開サイト（Workers環境）でのみご利用いただけます。',
+      '現在この画面では保存機能を利用できません。公開ページから開き直してください。',
       { status: response.status, code: 'NON_JSON_RESPONSE' }
     )
   }
@@ -119,7 +119,7 @@ async function apiRequest(path, { method = 'GET', body, token } = {}) {
       data?.error ||
       (response.status === 401
         ? '接続の有効期限が切れています。控えIDまたは招待リンクから入り直してください。'
-        : 'クラウドとの通信に失敗しました。しばらくしてからもう一度お試しください。')
+        : '通信に失敗しました。しばらくしてからもう一度お試しください。')
     throw new CloudApiError(message, {
       status: response.status,
       code: data?.code || null,
