@@ -25,20 +25,20 @@ export const QUIZ_NODES = {
   q_contacts_1: {
     topic: 'contacts',
     label: '緊急時の連絡先',
-    text: '急に入院したときなどに連絡する人の番号を、メモにまとめていますか？',
+    text: '急に入院したときなどに連絡する人の番号を、すぐわかるように整理していますか？',
     opts: [
       {
         value: 'organized',
-        t: 'まとめてあり、わかる場所に置いている',
+        t: '整理してあり、すぐ確認できる',
         known: ['contacts'],
         reason: '緊急時の連絡先をすでに整理できています。'
       },
       {
         value: 'partial',
-        t: '一部だけある（スマホの中だけなど）',
+        t: '一部だけ把握している（まだ整理できていない）',
         suggest: 'contacts',
         weight: 2,
-        reason: 'スマホが見られないときに備え、紙の一覧にもまとめておくと安心です。'
+        reason: 'いざというときにすぐ確認できるよう、連絡先をアプリにまとめておくと安心です。'
       },
       {
         value: 'not_listed',
@@ -55,11 +55,11 @@ export const QUIZ_NODES = {
   q_medical_1: {
     topic: 'medical',
     label: '医療・介護の希望',
-    text: 'これからの治療や介護の希望を、メモに書いたり誰かに伝えたりしていますか？',
+    text: 'これからの治療や介護の希望を、記録に残したり誰かに伝えたりしていますか？',
     opts: [
       {
         value: 'shared',
-        t: 'メモに書いたり、すでに伝えている',
+        t: '記録に残したり、すでに伝えている',
         known: ['medical'],
         reason: '医療・介護の希望をすでに整理・共有できています。'
       },
@@ -68,7 +68,7 @@ export const QUIZ_NODES = {
         t: '希望はあるが、まだ伝えていない',
         suggest: 'medical',
         weight: 3,
-        reason: 'お持ちの希望が伝わるよう、メモに整理することをおすすめします。'
+        reason: 'お持ちの希望が伝わるよう、アプリに記録して整理することをおすすめします。'
       },
       {
         value: 'undecided',
@@ -178,20 +178,20 @@ export const QUIZ_NODES = {
   q_digital_1: {
     topic: 'digital',
     label: 'スマホ・ネット契約',
-    text: 'スマホや毎月のネット契約について、契約会社などをメモに残していますか？',
+    text: 'スマホや毎月のネット契約について、契約会社などを一覧で残していますか？',
     opts: [
       {
         value: 'noted',
-        t: 'メモに残している',
+        t: '一覧にまとめている',
         known: ['digital'],
         reason: 'スマホやネット契約の情報を整理できています。'
       },
       {
         value: 'using',
-        t: '使っているが、まだメモしていない',
+        t: '使っているが、まだまとめていない',
         suggest: 'digital',
         weight: 3,
-        reason: '携帯会社名や毎月の引き落とし先だけでもメモしておくと、後の手続きで困りません。'
+        reason: '携帯会社名や毎月の引き落とし先だけでもアプリに記録しておくと、後の手続きで困りません。'
       },
       {
         value: 'unused',
@@ -227,7 +227,7 @@ export const QUIZ_NODES = {
           {
             id: 'grave',
             weight: 2,
-            reason: 'お墓や葬儀の希望の雰囲気だけでもメモに残しておくと伝えやすくなります。'
+            reason: 'お墓や葬儀の希望の雰囲気だけでもアプリに記録しておくと伝えやすくなります。'
           }
         ]
       },

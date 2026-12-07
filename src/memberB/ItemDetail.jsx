@@ -5,6 +5,25 @@ import { ITEMS } from './items'
 import { getItemSurveyRecommendation } from '../memberC/rules'
 import { Icon } from '../shared/components/SvgIcons'
 
+function getRelatedFeature(itemId) {
+  if (['note', 'belongings', 'grave'].includes(itemId)) {
+    return {
+      to: '/memories',
+      label: '希望・思い出帳に記録する'
+    }
+  }
+  if (['family', 'contacts', 'medical'].includes(itemId)) {
+    return {
+      to: '/family',
+      label: '家族と共有・相談する'
+    }
+  }
+  return {
+    to: '/family?tab=share',
+    label: '家族と共有する'
+  }
+}
+
 export default function ItemDetail() {
   const [searchParams] = useSearchParams()
   const itemId = searchParams.get('id') || ITEMS[0].id
@@ -19,6 +38,10 @@ export default function ItemDetail() {
   const firstUncheckedIdx = item.steps.findIndex((_, idx) => !currentItemDone[idx])
   const isAllDone = currentItemState === 'done' || firstUncheckedIdx === -1
   const isFinalStep = firstUncheckedIdx === item.steps.length - 1
+  const relatedFeature = getRelatedFeature(item.id)
+  const nextUnfinishedItem = ITEMS.find(
+    (it) => it.id !== item.id && (state.items[it.id]?.state || 'notyet') !== 'done'
+  )
 
   const handleCompleteFirstStep = (index) => {
     const ok = toggleItemStep(item.id, index)
@@ -93,15 +116,32 @@ export default function ItemDetail() {
             この項目の手順はすべて終わりました。
           </p>
           <p className="plain-lead" style={{ marginTop: '.4rem' }}>
-            お疲れさまでした。準備一覧にもどって次の項目へ進むか、やってみたいことを眺めましょう。
+            お疲れさまでした。次の準備へ進むか、ごほうび・記録・家族共有もご活用ください。
           </p>
           <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '.6rem' }}>
-            <Link to="/items" className="btn btn-primary btn-block">
-              準備一覧にもどる
-            </Link>
+            {nextUnfinishedItem ? (
+              <Link
+                to={`/items/detail?id=${nextUnfinishedItem.id}`}
+                className="btn btn-primary btn-block"
+              >
+                次の準備へ進む（{nextUnfinishedItem.title}）
+              </Link>
+            ) : (
+              <Link to="/items" className="btn btn-primary btn-block">
+                準備一覧にもどる
+              </Link>
+            )}
             <Link to="/wishes" className="btn btn-amber btn-block">
-              やってみたいことを見る
+              やってみたいこと（ごほうび）を見る
             </Link>
+            <div className="btn-row">
+              <Link to="/memories" className="btn btn-sub btn-small" style={{ flex: 1 }}>
+                希望・思い出帳
+              </Link>
+              <Link to="/family?tab=share" className="btn btn-sub btn-small" style={{ flex: 1 }}>
+                家族と共有する
+              </Link>
+            </div>
           </div>
         </section>
       ) : (
@@ -119,7 +159,7 @@ export default function ItemDetail() {
             {item.guide.lead}
           </p>
 
-          <div style={{ marginTop: '1.05rem' }}>
+          <div style={{ marginTop: '1.05rem', display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
             <button
               type="button"
               className="btn btn-primary btn-block"
@@ -127,6 +167,9 @@ export default function ItemDetail() {
             >
               {isFinalStep ? 'できた（完了する）' : 'できた（つぎへ進む）'}
             </button>
+            <Link to={relatedFeature.to} className="btn btn-sub btn-block btn-small">
+              {relatedFeature.label}
+            </Link>
           </div>
         </section>
       )}

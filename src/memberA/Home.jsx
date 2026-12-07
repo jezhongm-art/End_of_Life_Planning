@@ -8,7 +8,7 @@ import { STATE } from '../memberB/items'
 
 export default function Home() {
   const navigate = useNavigate()
-  const { state, calcProgress, getQuizStatus } = useApp()
+  const { state, shareSettings, calcProgress, getQuizStatus } = useApp()
 
   // 初回利用時は自動的に「使い方説明（導入画面）」へナビゲート
   useEffect(() => {
@@ -22,6 +22,31 @@ export default function Home() {
   const nextItem = progress.nextItem
   const nextItemState = (state.items[nextItem.id] && state.items[nextItem.id].state) || 'notyet'
   const nextItemDoneSteps = (state.items[nextItem.id]?.done || []).filter(Boolean).length
+  const hasProgress = progress.doneCount >= 1 || progress.countByState.doing >= 1
+
+  const progressAction =
+    hasProgress && !shareSettings?.shareEnabled
+      ? {
+          title: '準備が進んできました',
+          sub: '進み具合や思いを、2ステップでご家族と共有できます。',
+          cta: '家族共有を始める',
+          to: '/family?tab=share'
+        }
+      : (state.wishes || []).length === 0
+        ? {
+            title: '準備の合間に楽しみを登録',
+            sub: '「やってみたいこと」を1つ決めると、ごほうび目標にできます。',
+            cta: 'やってみたいことを登録',
+            to: '/wishes'
+          }
+        : (state.memos || []).length === 0
+          ? {
+              title: '大切な思いや写真を残す',
+              sub: '「希望・思い出帳」に今の気持ちや思い出を記録できます。',
+              cta: '希望・思い出帳を開く',
+              to: '/memories'
+            }
+          : null
 
   return (
     <div className="screen-anim">
@@ -138,6 +163,40 @@ export default function Home() {
         </div>
         <ProgressBar pct={progress.pct} showPct={false} />
       </section>
+
+      {/* 進捗・利用状況に応じた関連機能の提案（1枠） */}
+      {progressAction && (
+        <section className="card" style={{ marginTop: '1rem', background: 'var(--surface-2)' }}>
+          <h3 className="card-title" style={{ fontSize: '1.02rem' }}>{progressAction.title}</h3>
+          <p className="card-sub">{progressAction.sub}</p>
+          <div style={{ marginTop: '.75rem' }}>
+            <Link to={progressAction.to} className="btn btn-sub btn-block btn-small">
+              {progressAction.cta}
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* よく使う機能へのクイック導線 */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 1fr)',
+          gap: '.5rem',
+          marginTop: '1rem'
+        }}
+        aria-label="暮らしと家族の機能"
+      >
+        <Link to="/family" className="btn btn-ghost btn-small" style={{ padding: '.6rem .35rem', fontSize: '.84rem' }}>
+          家族共有
+        </Link>
+        <Link to="/memories" className="btn btn-ghost btn-small" style={{ padding: '.6rem .35rem', fontSize: '.84rem' }}>
+          思い出帳
+        </Link>
+        <Link to="/wishes" className="btn btn-ghost btn-small" style={{ padding: '.6rem .35rem', fontSize: '.84rem' }}>
+          やりたいこと
+        </Link>
+      </div>
 
       {/* 補足情報（折りたたみ） */}
       <details className="acc">

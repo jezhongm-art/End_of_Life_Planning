@@ -34,6 +34,7 @@ export default function SurveyQuestions() {
   const keepOrphanBtnRef = useRef(null)
 
   const questionHeadingRef = useRef(null)
+  const nextActionRef = useRef(null)
   const hasMountedRef = useRef(false)
 
   const curQId = flow[curIdx]
@@ -109,7 +110,7 @@ export default function SurveyQuestions() {
   const isLastQuestion = curIdx + 1 >= flow.length
   const progressInfo = computeQuizProgress(answers, flow)
 
-  // 選択肢タップ：明示的な value を保存し、分岐変化があっても既存回答は勝手に削除しない
+  // 選択肢タップ：明示的な value を保存し、「次へ」ボタンまで自動スクロールする
   const handleSelectOption = (optValue) => {
     const mergedAnswers = { ...answers, [curQId]: optValue }
     const nextFlow = computeQuizFlow(mergedAnswers)
@@ -117,6 +118,16 @@ export default function SurveyQuestions() {
     setAnswers(mergedAnswers)
     setFlow(nextFlow)
     saveQuizProgress(mergedAnswers)
+
+    requestAnimationFrame(() => {
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+      nextActionRef.current?.scrollIntoView({
+        behavior: prefersReduced ? 'auto' : 'smooth',
+        block: 'center'
+      })
+    })
   }
 
   const executeAdvance = (targetAnswers, actionType) => {
@@ -269,7 +280,7 @@ export default function SurveyQuestions() {
         </div>
 
         {/* 確認してから進む主ボタン */}
-        <div style={{ marginTop: '.95rem' }}>
+        <div ref={nextActionRef} style={{ marginTop: '.95rem' }}>
           <button
             type="button"
             className="btn btn-primary btn-block"

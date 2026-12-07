@@ -374,62 +374,15 @@ export default function FamilyTalk() {
             </div>
           )}
 
-          {/* おすすめ話題 */}
+          {/* 相談カードを送るフォーム（シンプル構成） */}
           <section className="card">
-            <h3 className="card-title" style={{ fontSize: '1.02rem' }}>おすすめの話題（きっかけ）</h3>
-            <div className="qbubble" style={{ marginTop: '.55rem' }}>
-              {TALK_TOPICS[topicIdx]}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '.65rem', gap: '.5rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-sub btn-small"
-                onClick={handlePrefillTopic}
-              >
-                この話題を相談カードに入れる
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-small"
-                onClick={() => setTopicIdx((prev) => (prev + 1) % TALK_TOPICS.length)}
-              >
-                別の話題 ({topicIdx + 1}/{TALK_TOPICS.length})
-              </button>
-            </div>
-          </section>
-
-          {/* 相談カードを送るフォーム */}
-          <section className="card" style={{ marginTop: '1rem' }}>
             <h3 className="card-title" style={{ fontSize: '1.04rem' }}>ご家族へ相談カードを送る</h3>
-            <p className="card-sub">
-              目標の楽しみ：<strong>{rewardWish ? rewardWish.text : '家族でのお祝い'}</strong>
-            </p>
 
-            <div className="btn-row" style={{ marginTop: '.65rem' }}>
-              <button
-                type="button"
-                className="btn btn-amber btn-small"
-                onClick={handlePrefillReward}
-              >
-                ごほうび目標から下書きを入れる
-              </button>
-              {hasApiKey && (
-                <button
-                  type="button"
-                  className="btn btn-sub btn-small"
-                  disabled={aiDraftingConsult}
-                  onClick={handleAiDraftConsult}
-                >
-                  {aiDraftingConsult ? '作成しています…' : 'AIに相談文を作ってもらう'}
-                </button>
-              )}
-            </div>
-
-            <form onSubmit={handleSendConsultCard} style={{ marginTop: '.85rem' }}>
+            <form onSubmit={handleSendConsultCard} style={{ marginTop: '.75rem' }}>
               <div>
-                <label htmlFor="card-tag-select" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
-                  相談のテーマ
-                </label>
+                <span className="card-sub" style={{ fontWeight: 700, display: 'block', marginTop: 0 }}>
+                  テーマ
+                </span>
                 <div className="chip-row" style={{ marginTop: '.35rem' }} role="group" aria-label="相談テーマ">
                   {TOPIC_TAGS.map((tag) => (
                     <button
@@ -444,9 +397,9 @@ export default function FamilyTalk() {
                 </div>
               </div>
 
-              <div style={{ marginTop: '.8rem' }}>
-                <label htmlFor="card-title-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
-                  相談のタイトル（必須）
+              <div style={{ marginTop: '.75rem' }}>
+                <label htmlFor="card-title-input" className="card-sub" style={{ fontWeight: 700, display: 'block', marginTop: 0 }}>
+                  タイトル
                 </label>
                 <input
                   id="card-title-input"
@@ -461,10 +414,10 @@ export default function FamilyTalk() {
                 />
               </div>
 
-              <div style={{ marginTop: '.8rem' }}>
+              <div style={{ marginTop: '.75rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
                   <label htmlFor="card-body-input" className="card-sub" style={{ fontWeight: 700, marginTop: 0 }}>
-                    ご家族へ伝えたいこと（必須）
+                    伝えたいこと
                   </label>
                   {speechCardBody.isSupported && (
                     <button
@@ -484,7 +437,7 @@ export default function FamilyTalk() {
                     maxLength={1000}
                     value={cardBody}
                     onChange={(e) => setCardBody(e.target.value)}
-                    placeholder="気軽に相談したい内容やお願いしたいことを書けます"
+                    placeholder="相談したいことやお願いしたいことを入力してください"
                     required
                   />
                 </div>
@@ -499,12 +452,57 @@ export default function FamilyTalk() {
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                style={{ marginTop: '.9rem' }}
+                style={{ marginTop: '.85rem' }}
                 disabled={!hasOwnerSession || sendingCard || !cardTitle.trim() || !cardBody.trim()}
               >
-                {sendingCard ? '送信しています…' : '家族ルームへ相談カードを送る'}
+                {sendingCard ? '送信しています…' : '家族ルームへ送る'}
               </button>
             </form>
+
+            {/* 提案・下書き補助は折りたたみ1行に収納 */}
+            <details className="acc" style={{ marginTop: '.85rem' }}>
+              <summary>下書きのヒントを使う（任意）</summary>
+              <div className="acc-body">
+                <div className="qbubble" style={{ marginTop: 0 }}>
+                  {TALK_TOPICS[topicIdx]}
+                </div>
+                <div className="btn-row" style={{ marginTop: '.6rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sub btn-small"
+                    onClick={handlePrefillTopic}
+                  >
+                    この話題を入れる
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={() => setTopicIdx((prev) => (prev + 1) % TALK_TOPICS.length)}
+                  >
+                    別の話題
+                  </button>
+                </div>
+                <div className="btn-row" style={{ marginTop: '.55rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-amber btn-small"
+                    onClick={handlePrefillReward}
+                  >
+                    ごほうび目標から入れる
+                  </button>
+                  {hasApiKey && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small"
+                      disabled={aiDraftingConsult}
+                      onClick={handleAiDraftConsult}
+                    >
+                      {aiDraftingConsult ? '作成しています…' : 'AIで下書き'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </details>
           </section>
 
           {/* 相談カード一覧 */}
