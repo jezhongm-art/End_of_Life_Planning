@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { AccessibleDialog } from './AccessibleDialog'
+import { ConsultationLinks } from './ConsultationLinks'
 import { Icon } from './SvgIcons'
 import { askGeminiSupport, getScreenSupportContext } from '../utils/geminiClient'
 import { useSpeechInput } from '../utils/useSpeechInput'
@@ -171,27 +172,44 @@ export function AiHelpWidget() {
       >
         {!hasApiKey ? (
           <div style={{ marginTop: '.75rem' }}>
-            <p className="plain-lead" style={{ marginTop: 0 }}>
-              AIによる相談を使うには、はじめに「文字の大きさ・設定（基本設定）」画面で案内用のキーを入力していただく必要があります。
-            </p>
-            <p className="note" style={{ marginTop: '.5rem' }}>
-              ※ 入力が難しい場合は、ご家族や身近な方にお願いして設定してもらうこともできます。
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '.6rem', marginTop: '1.1rem' }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-block"
-                onClick={handleGoSettings}
-              >
-                基本設定を開いてキーを入力する
-              </button>
+            {supportCtx.fallbackLead && (
+              <p className="plain-lead" style={{ marginTop: 0, fontWeight: 700, color: 'var(--ink)' }}>
+                {supportCtx.fallbackLead}
+              </p>
+            )}
+
+            {Array.isArray(supportCtx.fallbackPoints) && supportCtx.fallbackPoints.length > 0 && (
+              <ul className="stepnum" style={{ marginTop: '.65rem' }}>
+                {supportCtx.fallbackPoints.map((pt, idx) => (
+                  <li key={idx}>{pt}</li>
+                ))}
+              </ul>
+            )}
+
+            {Array.isArray(supportCtx.fallbackLinks) && supportCtx.fallbackLinks.length > 0 && (
+              <div style={{ marginTop: '.9rem', paddingTop: '.8rem', borderTop: '1px solid var(--line)' }}>
+                <p className="card-sub" style={{ fontWeight: 700, marginTop: 0, color: 'var(--ink)' }}>
+                  迷ったときの公的相談窓口（電話・公式案内）
+                </p>
+                <ConsultationLinks links={supportCtx.fallbackLinks} />
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '.55rem', marginTop: '1rem' }}>
               <button
                 ref={closeBtnRef}
                 type="button"
-                className="btn btn-ghost btn-block"
+                className="btn btn-primary btn-block"
                 onClick={() => setIsOpen(false)}
               >
                 とじる
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-block btn-small"
+                onClick={handleGoSettings}
+              >
+                AI相談の設定を見る（ご家族・管理者向け）
               </button>
             </div>
           </div>

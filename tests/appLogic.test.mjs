@@ -8,16 +8,21 @@ import {
   computeQuizFlow,
   computeQuizProgress,
   getItemSurveyRecommendation,
+  getOrderedItems,
+  isSoloUser,
   pickPriorityItem,
   resolveAnswerOption
 } from '../src/memberC/rules.js'
 import {
   SCHEMA_VERSION,
   applyManualStatusSync,
+  applyQuizKnownToItems,
   applyStepToggle,
+  computeHomeProgress,
   defaultState,
   deriveStateFromSteps,
   getQuizResumeIndex,
+  getUnreadFamilyActivity,
   makeBlankItems,
   normalizeLoadedState
 } from '../src/shared/utils/appLogic.js'
@@ -224,4 +229,128 @@ test('緊急度×未整理度スコアで優先順位が決まり、おひとり
   items.money = { state: 'done', done: [true, true, true, true] }
   const recAfterDone = getItemSurveyRecommendation({ quizDone: true, quizAnswers: { q_money_1: 'not_shared' }, items }, 'money')
   assert.equal(recAfterDone, null)
+})
+
+test('既整理アンケート回答の初期完了反映と、対象外（na）項目の進捗分母除外・優先スキップが動作する', () => {
+  const baseItems = makeBlankItems()
+  baseItems.house = { state: 'doing', done: [true, false, false, false] }
+  baseItems.pet = { state: 'na', done: [false, false, false, false] }
+
+  const { nextItems, markedDoneIds } = applyQuizKnownToItems(
+    {
+      q_contacts_1: 'organized',
+      q_money_1: 'shared',
+      q_house_1: 'accessible' // house は doing なので上書きせず、will のみ done になる
+    },
+    baseItems
+  )
+
+  assert.equal(nextItems.contacts.state, 'done')
+  assert.deepEqual(nextItems.contacts.done, [true, true, true, true])
+  assert.equal(nextItems.money.state, 'done')
+  assert.equal(nextItems.insurance.state, 'done')
+  assert.equal(nextItems.will.state, 'done')
+  assert.equal(nextItems.house.state, 'doing', '進行中の項目は上書きしない')
+  assert.equal(nextItems.pet.state, 'na', '対象外の項目は維持する')
+  assert.ok(markedDoneIds.includes('contacts'))
+  assert.ok(!markedDoneIds.includes('house'))
+
+  // 対象外（pet）以外の11項目をすべて完了にすると 100% に到達する
+  const almostAllDone = makeBlankItems()
+  ITEMS.forEach((it) => {
+    if (it.id === 'pet') {
+      almostAllDone[it.id] = { state: 'na', done: [false, false, false, false] }
+    } else {
+      almostAllDone[it.id] = { state: 'done', done: it.steps.map(() => true) }
+    }
+  })
+  const prog = computeHomeProgress({ ...defaultState(), items: almostAllDone })
+  assert.equal(prog.applicableCount, 11)
+  assert.equal(prog.naCount, 1)
+  assert.equal(prog.doneCount, 11)
+  assert.equal(prog.pct, 100)
+
+  // 対象外項目は pickPriorityItem で選ばれない
+  const picked = pickPriorityItem(
+    { newly: [{ id: 'pet', reason: 'テスト' }] },
+    almostAllDone,
+    'pet'
+  )
+  assert.equal(picked, null)
+})
+
+test('診断おすすめ順ソート・おひとりさま判定・達成済みごほうび自動解除・家族新着未読カウントが動作する', () => {
+  const s = {
+    ...defaultState(),
+    quizDone: true,
+    quizAnswers: {
+      q_belongings_1: 'not_started',
+      q_digital_1: 'using',
+      q_family_2: 'solo'
+    }
+  }
+  const ordered = getOrderedItems(s)
+  assert.equal(ordered[0].id, 'digital', 'スコアの高い診断おすすめ項目が先頭になる')
+  assert.ok(
+    ordered.findIndex((it) => it.id === 'digital') < ordered.findIndex((it) => it.id === 'belongings')
+  )
+  assert.equal(isSoloUser(s), true)
+  assert.equal(isSoloUser({ quizAnswers: { q_family_2: 'alone' } }), true)
+  assert.equal(isSoloUser({ quizAnswers: { q_family_2: 'often' } }), false)
+
+  // 達成済みのごほうび目標は normalizeLoadedState で自動解除される
+  const normalized = normalizeLoadedState({
+    ...defaultState(),
+    wishes: [{ id: 'w1', text: '温泉', done: true }],
+    rewardWishId: 'w1',
+    priority: 'money',
+    quizDone: true,
+    quizAnswers: { q_digital_1: 'using' },
+    items: {
+      ...makeBlankItems(),
+      money: { state: 'done', done: [true, true, true, true] }
+    }
+  })
+  assert.equal(normalized.rewardWishId, null)
+  assert.equal(normalized.priority, 'digital', '完了済みpriorityは診断おすすめ未完了項目へ自動同期される')
+
+  // 対象外解除時に既存手順チェックと矛盾しない状態が復元される
+  assert.equal(deriveStateFromSteps([true, true, false, false]), 'doing')
+  assert.equal(deriveStateFromSteps([false, false, false, false]), 'notyet')
+
+  // 家族からの新着カード・返信のみを未読カウントする
+  const cards = [
+    {
+      id: 'c1',
+      title: '温泉の相談',
+      authorRole: 'owner',
+      authorName: '花子',
+      createdAt: '2026-12-07T01:00:00.000Z',
+      replies: [
+        { id: 'r1', authorRole: 'family', authorName: '長女', body: '行こう！', createdAt: '2026-12-07T02:00:00.000Z' },
+        { id: 'r2', authorRole: 'owner', authorName: '花子', body: 'ありがとう', createdAt: '2026-12-07T02:30:00.000Z' }
+      ]
+    },
+    {
+      id: 'c2',
+      title: '手伝うよ',
+      authorRole: 'family',
+      authorName: '長男',
+      createdAt: '2026-12-07T03:00:00.000Z',
+      replies: []
+    }
+  ]
+  const unreadAll = getUnreadFamilyActivity(cards, null)
+  assert.equal(unreadAll.unreadCount, 2)
+  assert.equal(unreadAll.latest.authorName, '長男')
+
+  const unreadAfterSeen = getUnreadFamilyActivity(cards, '2026-12-07T02:15:00.000Z')
+  assert.equal(unreadAfterSeen.unreadCount, 1)
+  assert.equal(unreadAfterSeen.latest.title, '手伝うよ')
+})
+
+test('準備項目と質問文に実態と食い違う「アプリに記録」「記録欄」表現が残っていない', () => {
+  const allText = JSON.stringify({ ITEMS, QUIZ_NODES })
+  assert.ok(!allText.includes('アプリに記録'), '「アプリに記録」表現が残っています')
+  assert.ok(!allText.includes('記録欄'), '「記録欄」表現が残っています')
 })

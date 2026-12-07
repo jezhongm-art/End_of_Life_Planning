@@ -38,7 +38,7 @@ export const QUIZ_NODES = {
         t: '一部だけ把握している（まだ整理できていない）',
         suggest: 'contacts',
         weight: 2,
-        reason: 'いざというときにすぐ確認できるよう、連絡先をアプリにまとめておくと安心です。'
+        reason: 'いざというときにすぐ確認できるよう、連絡先をひとまとめにしておくと安心です。'
       },
       {
         value: 'not_listed',
@@ -68,7 +68,7 @@ export const QUIZ_NODES = {
         t: '希望はあるが、まだ伝えていない',
         suggest: 'medical',
         weight: 3,
-        reason: 'お持ちの希望が伝わるよう、アプリに記録して整理することをおすすめします。'
+        reason: 'お持ちの希望が伝わるよう、ノートや「希望・思い出帳」に整理することをおすすめします。'
       },
       {
         value: 'undecided',
@@ -191,7 +191,7 @@ export const QUIZ_NODES = {
         t: '使っているが、まだまとめていない',
         suggest: 'digital',
         weight: 3,
-        reason: '携帯会社名や毎月の引き落とし先だけでもアプリに記録しておくと、後の手続きで困りません。'
+        reason: '携帯会社名や毎月の引き落とし先だけでも一覧に書き出しておくと、後の手続きで困りません。'
       },
       {
         value: 'unused',
@@ -227,7 +227,7 @@ export const QUIZ_NODES = {
           {
             id: 'grave',
             weight: 2,
-            reason: 'お墓や葬儀の希望の雰囲気だけでもアプリに記録しておくと伝えやすくなります。'
+            reason: 'お墓や葬儀の希望の雰囲気だけでも「希望・思い出帳」やノートに書き留めておくと伝えやすくなります。'
           }
         ]
       },

@@ -3,13 +3,16 @@ import { ITEMS, STATE } from '../../memberB/items'
 import {
   computeAnalysisFromAnswers,
   computeQuizFlow,
-  computeQuizProgress
+  computeQuizProgress,
+  pickPriorityItem
 } from '../../memberC/rules'
 import {
   applyManualStatusSync,
+  applyQuizKnownToItems,
   applyStepToggle,
   computeHomeProgress,
   defaultState,
+  getUnreadFamilyActivity,
   makeBlankItems,
   normalizeLoadedState,
   sampleState
@@ -40,12 +43,13 @@ import {
 } from '../utils/cloudClient'
 
 const STORAGE_KEY = 'shukatsu_michishirube_react_v1'
+const FAMILY_SEEN_KEY = 'shukatsu_family_seen_at_v1'
 const DEFAULT_SHARE_SETTINGS = {
   shareEnabled: false,
   shareCode: null,
   hasPasscode: false,
   sharedScopes: {
-    items: false,
+    items: true,
     analysis: false,
     wishes: true,
     memos: true,
@@ -148,6 +152,26 @@ export function AppProvider({ children }) {
   const [lastSyncedAt, setLastSyncedAt] = useState(null)
   const [shareSettings, setShareSettings] = useState(DEFAULT_SHARE_SETTINGS)
   const [consultCards, setConsultCards] = useState([])
+  const [lastSeenFamilyAt, setLastSeenFamilyAt] = useState(() => {
+    try {
+      return localStorage.getItem(FAMILY_SEEN_KEY) || null
+    } catch {
+      return null
+    }
+  })
+
+  const markFamilySeen = useCallback((cardsSnapshot) => {
+    const targetCards = Array.isArray(cardsSnapshot) ? cardsSnapshot : consultCards
+    const { latest } = getUnreadFamilyActivity(targetCards, null)
+    const seenMs = Math.max(Date.now(), latest?.ms || 0)
+    const seenIso = new Date(seenMs).toISOString()
+    setLastSeenFamilyAt(seenIso)
+    try {
+      localStorage.setItem(FAMILY_SEEN_KEY, seenIso)
+    } catch {
+      // ignore
+    }
+  }, [consultCards])
 
   const latestStateRef = useRef(state)
   const ownerSessionRef = useRef(ownerSession)
@@ -376,7 +400,12 @@ export function AppProvider({ children }) {
       }
       try {
         const res = await fetchCloudNotebook(session.token)
-        if (!dirtyRef.current && pendingPhotoOpsRef.current.size === 0) {
+        if (
+          !dirtyRef.current &&
+          !inFlightSyncRef.current &&
+          pendingPhotoOpsRef.current.size === 0 &&
+          cloudStatusRef.current !== 'conflict'
+        ) {
           applyServerSnapshot(res)
         } else {
           if (res.shareSettings) setShareSettings(res.shareSettings)
@@ -388,8 +417,10 @@ export function AppProvider({ children }) {
           handleUnauthorized()
           return false
         }
-        setCloudStatus('error')
-        setCloudError(err?.message || '記録の読み込みに失敗しました。')
+        if (!silent) {
+          setCloudStatus('error')
+          setCloudError(err?.message || '記録の読み込みに失敗しました。')
+        }
         return false
       }
     },
@@ -643,9 +674,9 @@ export function AppProvider({ children }) {
     }
   }
 
-  const refreshConsultCards = async () => {
+  const refreshConsultCards = useCallback(async () => {
     return loadFromCloud({ silent: true })
-  }
+  }, [loadFromCloud])
 
   const sendConsultCard = async ({ topicTag, title, body }) => {
     const session = ownerSessionRef.current
@@ -702,15 +733,26 @@ export function AppProvider({ children }) {
     toast('相談カードを削除しました')
   }
 
+  const resolveSyncedPriority = (prev, nextItems, nextAnalysis) => {
+    const curPriState = nextItems[prev.priority]?.state
+    if (curPriState && curPriState !== 'done' && curPriState !== 'na') {
+      return prev.priority
+    }
+    const picked = pickPriorityItem(nextAnalysis, nextItems, null)
+    return picked?.id || prev.priority
+  }
+
   const updateItemStatus = (itemId, newState, options = { syncSteps: true }) => {
     const label = STATE[newState]?.t || newState
     return commitState(
       (prev) => {
         const nextItems = applyManualStatusSync(prev.items, itemId, newState, options)
+        const nextAnalysis = withSyncedAnalysis(prev, nextItems)
         return {
           ...prev,
           items: nextItems,
-          analysis: withSyncedAnalysis(prev, nextItems)
+          priority: resolveSyncedPriority(prev, nextItems, nextAnalysis),
+          analysis: nextAnalysis
         }
       },
       { successMessage: `状態を「${label}」に更新しました` }
@@ -730,10 +772,12 @@ export function AppProvider({ children }) {
         } else {
           feedbackMsg = `手順 ${stepIndex + 1} を完了前に戻しました`
         }
+        const nextAnalysis = withSyncedAnalysis(prev, result.nextItems)
         return {
           ...prev,
           items: result.nextItems,
-          analysis: withSyncedAnalysis(prev, result.nextItems)
+          priority: resolveSyncedPriority(prev, result.nextItems, nextAnalysis),
+          analysis: nextAnalysis
         }
       },
       { resolveMessage: () => feedbackMsg }
@@ -809,11 +853,13 @@ export function AppProvider({ children }) {
     return commitState((prev) => {
       const targetAnswers = answers ? { ...answers } : prev.quizAnswers
       const analysis = computeAnalysisFromAnswers(targetAnswers, prev.items, { isPartial: true })
+      const picked = pickPriorityItem(analysis, prev.items, prev.priority)
       return {
         ...prev,
         quizAnswers: targetAnswers,
         quizDone: false,
         quizPreview: true,
+        priority: picked?.id || prev.priority,
         analysis
       }
     })
@@ -822,12 +868,16 @@ export function AppProvider({ children }) {
   const finishQuiz = (answers) => {
     return commitState((prev) => {
       const targetAnswers = answers ? { ...answers } : prev.quizAnswers
-      const analysis = computeAnalysisFromAnswers(targetAnswers, prev.items, { isPartial: false })
+      const { nextItems } = applyQuizKnownToItems(targetAnswers, prev.items)
+      const analysis = computeAnalysisFromAnswers(targetAnswers, nextItems, { isPartial: false })
+      const picked = pickPriorityItem(analysis, nextItems, prev.priority)
       return {
         ...prev,
+        items: nextItems,
         quizAnswers: targetAnswers,
         quizDone: true,
         quizPreview: false,
+        priority: picked?.id || prev.priority,
         analysis
       }
     })
@@ -884,7 +934,8 @@ export function AppProvider({ children }) {
     return commitState(
       (prev) => ({
         ...prev,
-        wishes: prev.wishes.map((w) => (w.id === wishId ? { ...w, done: nextDone } : w))
+        wishes: prev.wishes.map((w) => (w.id === wishId ? { ...w, done: nextDone } : w)),
+        rewardWishId: nextDone && prev.rewardWishId === wishId ? null : prev.rewardWishId
       }),
       { successMessage: msg }
     )
@@ -905,9 +956,36 @@ export function AppProvider({ children }) {
     return commitState(
       (prev) => ({
         ...prev,
-        rewardWishId: wishId
+        rewardWishId: wishId || null
       }),
-      { successMessage: 'ごほうび目標に設定しました' }
+      { successMessage: wishId ? 'ごほうび目標に設定しました' : 'ごほうび目標を解除しました' }
+    )
+  }
+
+  const addAndSetRewardWish = (text) => {
+    const trimmed = String(text || '').trim()
+    if (!trimmed) return false
+    return commitState(
+      (prev) => {
+        const existing = prev.wishes.find((w) => w.text === trimmed && !w.done)
+        if (existing) {
+          return {
+            ...prev,
+            rewardWishId: existing.id
+          }
+        }
+        const newWish = {
+          id: `w_${Date.now()}`,
+          text: trimmed,
+          done: false
+        }
+        return {
+          ...prev,
+          wishes: [newWish, ...prev.wishes],
+          rewardWishId: newWish.id
+        }
+      },
+      { successMessage: `「${trimmed}」をごほうび目標に設定しました`, abortOnSaveError: true }
     )
   }
 
@@ -1083,6 +1161,7 @@ export function AppProvider({ children }) {
   }
 
   const calcProgress = () => computeHomeProgress(state)
+  const familyUnread = getUnreadFamilyActivity(consultCards, lastSeenFamilyAt)
 
   const useServerProxy = serverAiAvailable && !apiKey
 
@@ -1097,6 +1176,9 @@ export function AppProvider({ children }) {
     lastSyncedAt,
     shareSettings,
     consultCards,
+    unreadFamilyCount: familyUnread.unreadCount,
+    latestFamilyActivity: familyUnread.latest,
+    markFamilySeen,
     createCloudAccount,
     recoverCloudAccount,
     syncCloudNow,
@@ -1140,6 +1222,7 @@ export function AppProvider({ children }) {
     toggleWish,
     deleteWish,
     setRewardWish,
+    addAndSetRewardWish,
     addMemo,
     updateMemo,
     deleteMemo,

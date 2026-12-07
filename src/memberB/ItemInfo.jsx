@@ -58,6 +58,11 @@ export default function ItemInfo() {
       return
     }
 
+    if (newSt === 'na') {
+      updateItemStatus(item.id, 'na', { syncSteps: false })
+      return
+    }
+
     updateItemStatus(item.id, newSt, { syncSteps: true })
   }
 
@@ -90,7 +95,7 @@ export default function ItemInfo() {
         )}
       </div>
 
-      {!isPriority && currentItemState !== 'done' && (
+      {!isPriority && currentItemState !== 'done' && currentItemState !== 'na' && (
         <div style={{ marginBottom: '1rem' }}>
           <button
             type="button"

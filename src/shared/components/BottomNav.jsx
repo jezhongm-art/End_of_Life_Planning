@@ -1,23 +1,38 @@
 import React from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useApp } from '../context/AppContext'
 import { Icon } from './SvgIcons'
 
-const MORE_PREFIXES = ['/more', '/wishes', '/memories', '/family', '/guide', '/settings']
+const ENJOY_PREFIXES = ['/wishes', '/memories', '/more']
 
 export function BottomNav() {
   const location = useLocation()
+  const { unreadFamilyCount } = useApp()
   const p = location.pathname
 
   const tabs = [
     { to: '/', label: 'ホーム', icon: 'home', stroke: true, active: p === '/' },
-    { to: '/items', label: '準備', icon: 'clip', stroke: false, active: p.startsWith('/items') },
-    { to: '/survey', label: 'アンケート', icon: 'post', stroke: false, active: p.startsWith('/survey') },
     {
-      to: '/more',
-      label: 'その他',
-      icon: 'menu',
+      to: '/items',
+      label: '準備',
+      icon: 'clip',
       stroke: false,
-      active: MORE_PREFIXES.some((prefix) => p.startsWith(prefix))
+      active: p.startsWith('/items') || p.startsWith('/survey')
+    },
+    {
+      to: '/family',
+      label: '家族',
+      icon: 'people',
+      stroke: false,
+      active: p.startsWith('/family'),
+      badge: unreadFamilyCount > 0 ? unreadFamilyCount : 0
+    },
+    {
+      to: '/wishes',
+      label: '楽しみ',
+      icon: 'star',
+      stroke: false,
+      active: ENJOY_PREFIXES.some((prefix) => p.startsWith(prefix))
     }
   ]
 
@@ -29,8 +44,16 @@ export function BottomNav() {
           to={tab.to}
           className={`navbtn ${tab.active ? 'on' : ''}`}
           aria-current={tab.active ? 'page' : undefined}
+          aria-label={tab.badge ? `${tab.label}（新着${tab.badge}件）` : tab.label}
         >
-          <Icon name={tab.icon} stroke={tab.stroke} />
+          <span className="navbtn-ic-wrap">
+            <Icon name={tab.icon} stroke={tab.stroke} />
+            {tab.badge > 0 && (
+              <span className="navbtn-badge" aria-hidden="true">
+                {tab.badge > 9 ? '9+' : tab.badge}
+              </span>
+            )}
+          </span>
           <span>{tab.label}</span>
         </Link>
       ))}

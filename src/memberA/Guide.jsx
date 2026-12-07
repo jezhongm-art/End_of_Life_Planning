@@ -113,13 +113,13 @@ export default function Guide() {
         <h3 className="card-title">このアプリの流れ</h3>
         <ol className="stepnum" style={{ marginTop: '.5rem' }}>
           <li>
-            <strong>簡単な質問に答える</strong>（わからない所は飛ばせます）
+            <strong>簡単な質問に答える</strong>（すでに整理済みの項目は自動で反映され、わからない所は飛ばせます）
           </li>
           <li>
-            <strong>いま必要な準備がわかる</strong>（優先して進めるものが自動で決まります）
+            <strong>合間の「ごほうび」を決めながら1手順ずつ進める</strong>（無理なく楽しく続けられます）
           </li>
           <li>
-            <strong>入力した内容は自動で保存</strong>（ご家族への共有も後からかんたんに始められます）
+            <strong>困ったときはいつでも相談できる</strong>（右下の相談ボタン・公的窓口・ご家族共有をいつでも使えます）
           </li>
         </ol>
       </section>
@@ -143,14 +143,36 @@ export default function Guide() {
             </div>
           </section>
 
-          <div style={{ marginTop: '1.15rem' }}>
-            <button
-              type="submit"
-              className="btn btn-primary btn-block"
-              style={{ minHeight: '3.3rem', fontSize: '1.06rem', fontWeight: 800 }}
-            >
-              アンケートへ進む
-            </button>
+          <div style={{ marginTop: '1.15rem', display: 'flex', flexDirection: 'column', gap: '.6rem' }}>
+            {state.seenGuide ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-block"
+                  style={{ minHeight: '3.3rem', fontSize: '1.06rem', fontWeight: 800 }}
+                  onClick={() => {
+                    updateSettings({ name: nameInput.trim(), seenGuide: true })
+                    navigate('/')
+                  }}
+                >
+                  ホームにもどる
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-sub btn-block"
+                >
+                  アンケートへ進む
+                </button>
+              </>
+            ) : (
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                style={{ minHeight: '3.3rem', fontSize: '1.06rem', fontWeight: 800 }}
+              >
+                アンケートへ進む
+              </button>
+            )}
           </div>
 
           {!hasOwnerSession && (

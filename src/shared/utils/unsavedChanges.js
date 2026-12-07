@@ -34,8 +34,19 @@ export function hasUnsavedFamilyTalkChanges({
   partner = '',
   memo = '',
   decided = '',
-  pending = ''
+  pending = '',
+  cardTitle = '',
+  cardBody = '',
+  replyDrafts = null
 }) {
+  if (activeTab === 'cards') {
+    const hasCardDraft = [cardTitle, cardBody].some((val) => String(val || '').trim() !== '')
+    const hasReplyDraft =
+      replyDrafts &&
+      typeof replyDrafts === 'object' &&
+      Object.values(replyDrafts).some((val) => String(val || '').trim() !== '')
+    return hasCardDraft || Boolean(hasReplyDraft)
+  }
   if (activeTab !== 'write') return false
   return [partner, memo, decided, pending].some((val) => String(val || '').trim() !== '')
 }

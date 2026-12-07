@@ -210,7 +210,9 @@ export function computeAnalysisFromAnswers(answers = {}, itemsMap = {}, options 
     const entry = suggestMap[id]
     const combinedReason = entry.reasons.join(' ')
     const st = (itemsMap[id] && itemsMap[id].state) || "notyet"
-    if (st === "done") {
+    if (st === "na") {
+      delete knownIds[id]
+    } else if (st === "done") {
       knownIds[id] = { id, reason: "すでに対策が完了しています。" }
     } else if (st === "doing") {
       knownIds[id] = { id, reason: `${combinedReason}（現在も進行中です）` }
@@ -236,7 +238,9 @@ export function computeAnalysisFromAnswers(answers = {}, itemsMap = {}, options 
   // 中立項目でも、すでに手順が進んでいる・完了している場合は実際の状態を優先する
   Object.keys(neutralMap).forEach((id) => {
     const st = (itemsMap[id] && itemsMap[id].state) || "notyet"
-    if (st === "done") {
+    if (st === "na") {
+      delete knownIds[id]
+    } else if (st === "done") {
       knownIds[id] = { id, reason: "すでに対策が完了しています。" }
     } else if (st === "doing") {
       knownIds[id] = { id, reason: `${neutralMap[id].reason}（現在進行中です）` }
@@ -253,6 +257,10 @@ export function computeAnalysisFromAnswers(answers = {}, itemsMap = {}, options 
     const isNeutral = neutral.some((n) => n.id === it.id)
     const isNaSug = naSuggest.some((n) => n.id === it.id)
     const st = (itemsMap[it.id] && itemsMap[it.id].state) || "notyet"
+    if (st === "na") {
+      delete knownIds[it.id]
+      return
+    }
     if (!isNewly && !isKnown && !isNeutral && !isNaSug) {
       if (st === "done" || st === "doing") {
         knownIds[it.id] = { id: it.id, reason: "以前からご自身で状況を登録済みです。" }
@@ -262,6 +270,9 @@ export function computeAnalysisFromAnswers(answers = {}, itemsMap = {}, options 
     }
   })
 
+  const familyAns = answers?.q_family_2
+  const prefersSolo = needsSoloSupport || familyAns === 'solo' || familyAns === 'alone'
+
   return {
     rulesVersion: RULES_VERSION,
     newly,
@@ -270,6 +281,7 @@ export function computeAnalysisFromAnswers(answers = {}, itemsMap = {}, options 
     naSuggest,
     unconfirmed,
     needsSoloSupport,
+    prefersSolo,
     totalAnswered: flow.filter((qId) => answers[qId] !== undefined).length,
     totalQuestions: flow.length,
     isPartial: !!options.isPartial
@@ -282,19 +294,20 @@ export function computeAnalysisFromAnswers(answers = {}, itemsMap = {}, options 
  */
 export function pickPriorityItem(analysis, itemsMap = {}, fallbackPriorityId = null) {
   const newly = analysis?.newly || []
+  const isFinished = (st) => st === 'done' || st === 'na'
 
   for (const entry of newly) {
     const item = ITEMS.find((it) => it.id === entry.id)
     if (!item) continue
     const st = itemsMap[item.id]?.state || 'notyet'
-    if (st !== 'done') {
+    if (!isFinished(st)) {
       return { id: item.id, item, reason: entry.reason, fromSurvey: true }
     }
   }
 
   if (fallbackPriorityId) {
     const fbItem = ITEMS.find((it) => it.id === fallbackPriorityId)
-    if (fbItem && (itemsMap[fbItem.id]?.state || 'notyet') !== 'done') {
+    if (fbItem && !isFinished(itemsMap[fbItem.id]?.state || 'notyet')) {
       return {
         id: fbItem.id,
         item: fbItem,
@@ -307,7 +320,7 @@ export function pickPriorityItem(analysis, itemsMap = {}, fallbackPriorityId = n
   const unfinishedOrdered = [...ITEMS].sort(
     (a, b) => (ITEM_URGENCY_SCORE[b.id] || 0) - (ITEM_URGENCY_SCORE[a.id] || 0)
   )
-  const nextUnfinished = unfinishedOrdered.find((it) => (itemsMap[it.id]?.state || 'notyet') !== 'done')
+  const nextUnfinished = unfinishedOrdered.find((it) => !isFinished(itemsMap[it.id]?.state || 'notyet'))
   if (nextUnfinished) {
     return {
       id: nextUnfinished.id,
@@ -318,6 +331,39 @@ export function pickPriorityItem(analysis, itemsMap = {}, fallbackPriorityId = n
   }
 
   return null
+}
+
+/**
+ * おひとりさま・ひとりで進めたい層かどうかを判定する
+ */
+export function isSoloUser(state = {}) {
+  const familyAns = state?.quizAnswers?.q_family_2
+  if (familyAns === 'alone' || familyAns === 'solo') return true
+  return Boolean(state?.analysis?.needsSoloSupport || state?.analysis?.prefersSolo)
+}
+
+/**
+ * 準備項目を診断おすすめ順（未完了おすすめ → 優先項目 → 緊急度順）に並べて返す
+ */
+export function getOrderedItems(state = {}) {
+  const analysis = resolveLatestAnalysis(state)
+  const newlyOrder = new Map()
+  ;(analysis?.newly || []).forEach((entry, idx) => {
+    newlyOrder.set(entry.id, idx)
+  })
+  const priorityId = state?.priority || null
+
+  return [...ITEMS].sort((a, b) => {
+    const aRec = newlyOrder.has(a.id) ? newlyOrder.get(a.id) : Number.POSITIVE_INFINITY
+    const bRec = newlyOrder.has(b.id) ? newlyOrder.get(b.id) : Number.POSITIVE_INFINITY
+    if (aRec !== bRec) return aRec - bRec
+
+    const aPri = a.id === priorityId ? 0 : 1
+    const bPri = b.id === priorityId ? 0 : 1
+    if (aPri !== bPri) return aPri - bPri
+
+    return (ITEM_URGENCY_SCORE[b.id] || 0) - (ITEM_URGENCY_SCORE[a.id] || 0)
+  })
 }
 
 /**

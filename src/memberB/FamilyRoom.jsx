@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ITEMS } from './items'
 import { StatusBadge } from './StatusBadge'
@@ -49,14 +49,24 @@ export default function FamilyRoom() {
   const [joining, setJoining] = useState(false)
 
   // ルーム内操作用
-  const [activeTab, setActiveTab] = useState('cards') // cards | notebook
+  const [activeTab, setActiveTab] = useState('notebook') // cards | notebook
+  const hasInitializedTabRef = useRef(false)
   const [showNewCardForm, setShowNewCardForm] = useState(false)
   const [newTag, setNewTag] = useState('近況・お祝い')
   const [newTitle, setNewTitle] = useState('')
   const [newBody, setNewBody] = useState('')
   const [sendingCard, setSendingCard] = useState(false)
+  const [quickSendingKey, setQuickSendingKey] = useState(null)
   const [replyDrafts, setReplyDrafts] = useState({})
   const [sendingReplyId, setSendingReplyId] = useState(null)
+
+  const applyInitialTab = useCallback((data) => {
+    if (!hasInitializedTabRef.current && data) {
+      hasInitializedTabRef.current = true
+      const cardCount = (data.consultCards || []).length
+      setActiveTab(cardCount > 0 ? 'cards' : 'notebook')
+    }
+  }, [])
 
   const loadRoom = useCallback(async (session) => {
     if (!session?.token) return
@@ -65,6 +75,7 @@ export default function FamilyRoom() {
     try {
       const res = await fetchFamilyRoomView(session.token)
       setRoomData(res.roomData)
+      applyInitialTab(res.roomData)
     } catch (err) {
       if (err?.status === 401) {
         clearFamilySession()
@@ -75,7 +86,7 @@ export default function FamilyRoom() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [applyInitialTab])
 
   useEffect(() => {
     if (queryCode && familySession?.shareCode && queryCode !== familySession.shareCode) {
@@ -127,6 +138,8 @@ export default function FamilyRoom() {
       saveFamilySession(session)
       setFamilySessionState(session)
       setRoomData(res.roomData)
+      hasInitializedTabRef.current = false
+      applyInitialTab(res.roomData)
       setPasscodeInput('')
       toast('家族ルームに入室しました')
     } catch (err) {
@@ -173,6 +186,26 @@ export default function FamilyRoom() {
       toast(err?.message || '送信に失敗しました')
     } finally {
       setSendingCard(false)
+    }
+  }
+
+  const handleQuickReaction = async (key, { topicTag, title, body, successToast }) => {
+    if (!familySession?.token || quickSendingKey) return
+    setQuickSendingKey(key)
+    try {
+      const res = await createConsultCard(familySession.token, { topicTag, title, body })
+      if (res.card) {
+        setRoomData((prev) =>
+          prev
+            ? { ...prev, consultCards: [res.card, ...(prev.consultCards || [])] }
+            : prev
+        )
+      }
+      toast(successToast || 'ご本人へメッセージを送りました')
+    } catch (err) {
+      toast(err?.message || '送信に失敗しました')
+    } finally {
+      setQuickSendingKey(null)
     }
   }
 
@@ -305,10 +338,13 @@ export default function FamilyRoom() {
   const hasAnySharedSection =
     scopes.items || scopes.analysis || scopes.wishes || scopes.memos || scopes.talkLogs
 
+  const applicableItems = scopes.items
+    ? ITEMS.filter((it) => (roomData.items?.[it.id]?.state || 'notyet') !== 'na')
+    : []
   const doneCount = scopes.items
-    ? ITEMS.filter((it) => roomData.items?.[it.id]?.state === 'done').length
+    ? applicableItems.filter((it) => roomData.items?.[it.id]?.state === 'done').length
     : 0
-  const pct = ITEMS.length ? Math.round((doneCount / ITEMS.length) * 100) : 0
+  const pct = applicableItems.length ? Math.round((doneCount / applicableItems.length) * 100) : 100
 
   return (
     <div className="screen-anim">
@@ -527,13 +563,18 @@ export default function FamilyRoom() {
                 <h3 className="card-title">準備項目の進み具合</h3>
                 <span className="big-num" style={{ fontSize: '1.35rem' }}>{pct}%</span>
               </div>
-              <p className="card-sub">{ITEMS.length}項目中 {doneCount}項目完了</p>
+              <p className="card-sub">
+                {applicableItems.length < ITEMS.length
+                  ? `対象${applicableItems.length}項目中 ${doneCount}項目完了`
+                  : `${ITEMS.length}項目中 ${doneCount}項目完了`}
+              </p>
               <ProgressBar pct={pct} showPct={false} />
 
               <div style={{ marginTop: '.85rem', display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
                 {ITEMS.map((item) => {
                   const st = roomData.items?.[item.id]?.state || 'notyet'
                   const doneSteps = (roomData.items?.[item.id]?.done || []).filter(Boolean).length
+                  const helpKey = `item_${item.id}`
                   return (
                     <div
                       key={item.id}
@@ -541,20 +582,43 @@ export default function FamilyRoom() {
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        padding: '.5rem .65rem',
+                        padding: '.55rem .65rem',
                         borderRadius: 'var(--radius-s)',
                         background: 'var(--surface-2)',
-                        gap: '.5rem'
+                        gap: '.5rem',
+                        flexWrap: 'wrap'
                       }}
                     >
-                      <div>
+                      <div style={{ flex: '1 1 11rem', minWidth: 0 }}>
                         <strong style={{ fontSize: '.95rem' }}>{item.title}</strong>
-                        {roomData.priority === item.id && (
+                        {roomData.priority === item.id && st !== 'done' && st !== 'na' && (
                           <span className="tag" style={{ marginLeft: '.4rem' }}>優先</span>
                         )}
-                        <div className="smallcap">手順 {doneSteps} / {item.steps.length}</div>
+                        <div className="smallcap">
+                          {st === 'na' ? '対象外' : `手順 ${doneSteps} / ${item.steps.length}`}
+                        </div>
                       </div>
-                      <StatusBadge state={st} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
+                        <StatusBadge state={st} />
+                        {st !== 'done' && st !== 'na' && (
+                          <button
+                            type="button"
+                            className="btn btn-sub btn-small"
+                            style={{ minHeight: '2.1rem', padding: '0 .6rem', fontSize: '.8rem' }}
+                            disabled={quickSendingKey === helpKey}
+                            onClick={() =>
+                              handleQuickReaction(helpKey, {
+                                topicTag: '暮らしの確認',
+                                title: `「${item.title}」お手伝いします`,
+                                body: `「${item.title}」の準備、一緒に確認したりお手伝いしたりできますよ。今度ゆっくり話しましょう！`,
+                                successToast: `「${item.title}」へ「手伝うよ」を送りました`
+                              })
+                            }
+                          >
+                            {quickSendingKey === helpKey ? '送信中…' : '手伝うよ'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )
                 })}
@@ -594,25 +658,48 @@ export default function FamilyRoom() {
                 <p className="card-sub">まだ登録されていません。</p>
               ) : (
                 <div style={{ marginTop: '.6rem', display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
-                  {roomData.wishes.map((w) => (
-                    <div
-                      key={w.id}
-                      style={{
-                        padding: '.55rem .75rem',
-                        borderRadius: 'var(--radius-s)',
-                        background: w.id === roomData.rewardWishId ? 'var(--amber-tint)' : 'var(--surface-2)',
-                        border: '1px solid var(--line)'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.4rem' }}>
-                        <span style={{ textDecoration: w.done ? 'line-through' : 'none', fontWeight: 700 }}>
-                          {w.done ? '✓ ' : '・'}
-                          {w.text}
-                        </span>
-                        {w.id === roomData.rewardWishId && <span className="tag">ごほうび目標</span>}
+                  {roomData.wishes.map((w) => {
+                    const wishKey = `wish_${w.id}`
+                    return (
+                      <div
+                        key={w.id}
+                        style={{
+                          padding: '.55rem .75rem',
+                          borderRadius: 'var(--radius-s)',
+                          background: w.id === roomData.rewardWishId ? 'var(--amber-tint)' : 'var(--surface-2)',
+                          border: '1px solid var(--line)'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.45rem', flexWrap: 'wrap' }}>
+                          <span style={{ textDecoration: w.done ? 'line-through' : 'none', fontWeight: 700 }}>
+                            {w.done ? '✓ ' : '・'}
+                            {w.text}
+                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
+                            {w.id === roomData.rewardWishId && <span className="tag tag-amber">ごほうび目標</span>}
+                            {!w.done && (
+                              <button
+                                type="button"
+                                className="btn btn-amber btn-small"
+                                style={{ minHeight: '2.1rem', padding: '0 .65rem', fontSize: '.8rem' }}
+                                disabled={quickSendingKey === wishKey}
+                                onClick={() =>
+                                  handleQuickReaction(wishKey, {
+                                    topicTag: '近況・お祝い',
+                                    title: `「${w.text}」一緒に計画しよう`,
+                                    body: `共有ノートを見ました！「${w.text}」ぜひ一緒に計画したいです。都合のよい時期を教えてね。`,
+                                    successToast: '「一緒に計画しよう」を送りました'
+                                  })
+                                }
+                              >
+                                {quickSendingKey === wishKey ? '送信中…' : '一緒に計画しよう'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </section>
@@ -647,6 +734,24 @@ export default function FamilyRoom() {
                           }}
                         />
                       )}
+                      <div style={{ marginTop: '.6rem', textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sub btn-small"
+                          style={{ minHeight: '2.1rem', padding: '0 .7rem', fontSize: '.82rem' }}
+                          disabled={quickSendingKey === `memo_${m.id}`}
+                          onClick={() =>
+                            handleQuickReaction(`memo_${m.id}`, {
+                              topicTag: '近況・お祝い',
+                              title: `思い出「${m.title}」を読みました`,
+                              body: `「${m.title}」の記録を読みました。大切な思い出を共有してくれてありがとう！`,
+                              successToast: '「読んだよ」をご本人へ送りました'
+                            })
+                          }
+                        >
+                          {quickSendingKey === `memo_${m.id}` ? '送信中…' : '読んだよと伝える'}
+                        </button>
+                      </div>
                     </article>
                   ))}
                 </div>

@@ -16,7 +16,7 @@ import {
 import { defaultState, normalizeLoadedState } from '../src/shared/utils/appLogic.js'
 
 export const DEFAULT_SHARED_SCOPES = {
-  items: false,
+  items: true,
   analysis: false,
   wishes: true,
   memos: true,
@@ -43,7 +43,7 @@ export function normalizeSharedScopes(raw) {
     obj = {}
   }
   return {
-    items: Boolean(obj.items),
+    items: obj.items !== undefined ? Boolean(obj.items) : true,
     analysis: Boolean(obj.analysis),
     wishes: obj.wishes !== undefined ? Boolean(obj.wishes) : true,
     memos: obj.memos !== undefined ? Boolean(obj.memos) : true,

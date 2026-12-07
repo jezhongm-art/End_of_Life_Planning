@@ -63,6 +63,17 @@ export function Header({ title, showBack, isFamilyRoom = false }) {
         >
           {textSizeLabel}
         </button>
+        {!isFamilyRoom && state.seenGuide && (
+          <Link
+            to="/settings"
+            className={`iconbtn ${location.pathname === '/settings' ? 'on' : ''}`}
+            title="基本設定・管理"
+            aria-label="基本設定・管理を開く"
+            aria-current={location.pathname === '/settings' ? 'page' : undefined}
+          >
+            <Icon name="gear" />
+          </Link>
+        )}
       </div>
     </header>
   )

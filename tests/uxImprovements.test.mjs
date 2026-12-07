@@ -7,6 +7,10 @@ import {
   hasUnsavedSettingsChanges,
   hasUnsavedWishChanges
 } from '../src/shared/utils/unsavedChanges.js'
+import {
+  resolveHydratedFamilyTab,
+  resolveInitialFamilyTab
+} from '../src/shared/utils/appLogic.js'
 
 test('公的相談先リンクはすべて直URL・案内文・受付時間を持ち、電話番号がある場合は有効形式である', () => {
   Object.entries(PUBLIC_CONTACTS).forEach(([key, contact]) => {
@@ -99,6 +103,18 @@ test('家族との話し合い・やりたいこと・設定の未保存変更�
     hasUnsavedFamilyTalkChanges({ activeTab: 'write', partner: '長女', memo: '' }),
     true
   )
+  assert.equal(
+    hasUnsavedFamilyTalkChanges({ activeTab: 'cards', cardTitle: '', cardBody: '', replyDrafts: {} }),
+    false
+  )
+  assert.equal(
+    hasUnsavedFamilyTalkChanges({ activeTab: 'cards', cardTitle: '温泉の相談', cardBody: '' }),
+    true
+  )
+  assert.equal(
+    hasUnsavedFamilyTalkChanges({ activeTab: 'cards', replyDrafts: { c1: 'ありがとう' } }),
+    true
+  )
 
   assert.equal(hasUnsavedWishChanges({ inputText: '   ' }), false)
   assert.equal(hasUnsavedWishChanges({ inputText: '温泉旅行' }), true)
@@ -120,5 +136,111 @@ test('家族との話し合い・やりたいこと・設定の未保存変更�
       savedApiKey: ''
     }),
     true
+  )
+})
+
+test('FamilyTalk の初期タブ決定とクラウド復元後のタブ切替：招待作成後は share タブに留まる', () => {
+  // 初期タブ判定
+  assert.equal(
+    resolveInitialFamilyTab({ tabParam: 'write', hasOwnerSession: true, shareEnabled: true }),
+    'write'
+  )
+  assert.equal(
+    resolveInitialFamilyTab({ tabParam: null, hasOwnerSession: true, shareEnabled: true }),
+    'cards'
+  )
+  assert.equal(
+    resolveInitialFamilyTab({ tabParam: null, hasOwnerSession: false, shareEnabled: false }),
+    'share'
+  )
+
+  // ケース1: 未共有から STEP 1 で招待リンクを作成した直後（pendingInitialHydration=false）
+  // shareEnabled が true になっても share タブに留まり STEP 2 を表示し続ける
+  assert.deepEqual(
+    resolveHydratedFamilyTab({
+      tabParam: null,
+      userSwitchedTab: false,
+      pendingInitialHydration: false,
+      cloudStatus: 'synced',
+      hasOwnerSession: true,
+      shareEnabled: true,
+      activeTab: 'share'
+    }),
+    { nextTab: 'share', nextPendingHydration: false }
+  )
+
+  // ケース2: 共有有効なアカウントで #/family をリロードした場合
+  // loading 中は待機し、synced になった初回ハイドレーション時のみ cards へ切替える
+  assert.deepEqual(
+    resolveHydratedFamilyTab({
+      tabParam: null,
+      userSwitchedTab: false,
+      pendingInitialHydration: true,
+      cloudStatus: 'loading',
+      hasOwnerSession: true,
+      shareEnabled: false,
+      activeTab: 'share'
+    }),
+    { nextTab: 'share', nextPendingHydration: true }
+  )
+  assert.deepEqual(
+    resolveHydratedFamilyTab({
+      tabParam: null,
+      userSwitchedTab: false,
+      pendingInitialHydration: true,
+      cloudStatus: 'synced',
+      hasOwnerSession: true,
+      shareEnabled: true,
+      activeTab: 'share'
+    }),
+    { nextTab: 'cards', nextPendingHydration: false }
+  )
+
+  // ケース3: 共有無効なアカウントで #/family をリロードし、復元完了後に STEP 1 で共有を開始した場合
+  const afterHydration = resolveHydratedFamilyTab({
+    tabParam: null,
+    userSwitchedTab: false,
+    pendingInitialHydration: true,
+    cloudStatus: 'synced',
+    hasOwnerSession: true,
+    shareEnabled: false,
+    activeTab: 'share'
+  })
+  assert.deepEqual(afterHydration, { nextTab: 'share', nextPendingHydration: false })
+  const afterCreateInvite = resolveHydratedFamilyTab({
+    tabParam: null,
+    userSwitchedTab: false,
+    pendingInitialHydration: afterHydration.nextPendingHydration,
+    cloudStatus: 'synced',
+    hasOwnerSession: true,
+    shareEnabled: true,
+    activeTab: afterHydration.nextTab
+  })
+  assert.deepEqual(afterCreateInvite, { nextTab: 'share', nextPendingHydration: false })
+
+  // ケース4: ?tab=share 指定やユーザー手動切替後はハイドレーション完了しても勝手に移動しない
+  assert.deepEqual(
+    resolveHydratedFamilyTab({
+      tabParam: 'share',
+      userSwitchedTab: false,
+      pendingInitialHydration: true,
+      cloudStatus: 'synced',
+      hasOwnerSession: true,
+      shareEnabled: true,
+      activeTab: 'share'
+    }),
+    { nextTab: 'share', nextPendingHydration: false }
+  )
+  assert.deepEqual(
+    resolveHydratedFamilyTab({
+      tabParam: null,
+      userSwitchedTab: true,
+      pendingInitialHydration: true,
+      cloudStatus: 'synced',
+      hasOwnerSession: true,
+      shareEnabled: true,
+      activeTab: 'share'
+    }),
+    { nextTab: 'share', nextPendingHydration: false }
   )
 })

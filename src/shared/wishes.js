@@ -53,6 +53,6 @@ export const SCREENS_INFO = [
   { path: "/wishes",       no: "09", name: "やってみたいこと",               kind: "core", note: "選択式と自由入力・ごほうび設定" },
   { path: "/settings",     no: "10", name: "基本設定・データ管理",           kind: "core", note: "名前・文字サイズ・入力例の体験・消去" },
   { path: "/memories",     no: "11", name: "希望・思い出帳",                 kind: "plus", note: "文章・写真保存・一覧・編集・削除" },
-  { path: "/family",       no: "12", name: "家族との話し合い・相談の練習",   kind: "plus", note: "目的別切り替え・練習表示・話し合い記録" },
+  { path: "/family",       no: "12", name: "家族との話し合い・共有",         kind: "plus", note: "相談カード・家族ルーム共有・話し合い記録" },
   { path: "/more",         no: "13", name: "その他の機能",                   kind: "core", note: "暮らしのノート・設定・案内への入口" }
 ]

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
 import { TALK_TOPICS } from '../shared/wishes'
@@ -7,6 +7,7 @@ import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 import { draftFamilyMessage, summarizeFamilyTalkNote } from '../shared/utils/geminiClient'
 import { useSpeechInput } from '../shared/utils/useSpeechInput'
 import { hasUnsavedFamilyTalkChanges } from '../shared/utils/unsavedChanges'
+import { resolveHydratedFamilyTab, resolveInitialFamilyTab } from '../shared/utils/appLogic'
 import { useUnsavedChangesGuard } from '../shared/utils/useUnsavedChangesGuard'
 import { UnsavedChangesDialog } from '../shared/components/UnsavedChangesDialog'
 import { FamilySharePanel } from './FamilySharePanel'
@@ -39,12 +40,14 @@ export default function FamilyTalk() {
   const {
     state,
     hasOwnerSession,
+    cloudStatus,
     apiKey,
     hasApiKey,
     useServerProxy,
     calcProgress,
     shareSettings,
     consultCards,
+    markFamilySeen,
     refreshConsultCards,
     sendConsultCard,
     replyToConsultCard,
@@ -56,18 +59,57 @@ export default function FamilyTalk() {
   } = useApp()
 
   const tabParam = searchParams.get('tab')
-  const [activeTab, setActiveTab] = useState(() => {
-    if (tabParam === 'cards' || tabParam === 'share' || tabParam === 'write') {
-      return tabParam
-    }
-    return hasOwnerSession && shareSettings.shareEnabled ? 'cards' : 'share'
-  })
+  const prefillParam = searchParams.get('prefill')
+  const userSwitchedTabRef = useRef(false)
+  const pendingInitialHydrationRef = useRef(cloudStatus === 'loading')
+  const prefilledRef = useRef(false)
+
+  const [activeTab, setActiveTab] = useState(() =>
+    resolveInitialFamilyTab({
+      tabParam,
+      hasOwnerSession,
+      shareEnabled: shareSettings.shareEnabled
+    })
+  )
 
   useEffect(() => {
     if (tabParam === 'cards' || tabParam === 'share' || tabParam === 'write') {
+      pendingInitialHydrationRef.current = false
       setActiveTab(tabParam)
     }
   }, [tabParam])
+
+  // リロード時のクラウド読み込み遅延によるタブ初期値競合のみを初回確定時に解消する
+  useEffect(() => {
+    const { nextTab, nextPendingHydration } = resolveHydratedFamilyTab({
+      tabParam,
+      userSwitchedTab: userSwitchedTabRef.current,
+      pendingInitialHydration: pendingInitialHydrationRef.current,
+      cloudStatus,
+      hasOwnerSession,
+      shareEnabled: shareSettings.shareEnabled,
+      activeTab
+    })
+    pendingInitialHydrationRef.current = nextPendingHydration
+    if (nextTab !== activeTab) {
+      setActiveTab(nextTab)
+    }
+  }, [tabParam, cloudStatus, hasOwnerSession, shareSettings.shareEnabled, activeTab])
+
+  // 家族画面を開いた際に最新データを自動取得する（リロード直後の二重取得・共有作成中の競合は避ける）
+  useEffect(() => {
+    if (hasOwnerSession && cloudStatus !== 'loading') {
+      refreshConsultCards()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 相談カードタブ表示中は新着を既読にする
+  useEffect(() => {
+    if (activeTab === 'cards' && (consultCards || []).length > 0) {
+      markFamilySeen(consultCards)
+    }
+  }, [activeTab, consultCards, markFamilySeen])
 
   // 相談カード作成用 state
   const [topicIdx, setTopicIdx] = useState(0)
@@ -90,33 +132,53 @@ export default function FamilyTalk() {
   const [aiDraftingConsult, setAiDraftingConsult] = useState(false)
   const [aiSummarizingLog, setAiSummarizingLog] = useState(false)
   const [aiError, setAiError] = useState('')
+  const [justResolvedCardId, setJustResolvedCardId] = useState(null)
 
-  const rewardWish = state.wishes.find((w) => w.id === state.rewardWishId)
+  const rewardWish = state.wishes.find((w) => w.id === state.rewardWishId && !w.done)
   const progress = calcProgress()
   const openCardCount = (consultCards || []).filter((c) => c.status === 'open').length
+
+  // ?prefill=reward で遷移したときにごほうび相談の下書きを自動入力
+  useEffect(() => {
+    if (prefillParam === 'reward' && !prefilledRef.current) {
+      prefilledRef.current = true
+      const targetWish = rewardWish ? rewardWish.text : '家族みんなでのお祝い'
+      setCardTag('ごほうび目標')
+      setCardTitle(`「${targetWish}」のご相談`)
+      setCardBody(`準備の区切りがついたので、みんなで「${targetWish}」の予定を相談したいです。ご都合のよい日を教えてもらえますか？`)
+    }
+  }, [prefillParam, rewardWish])
 
   const isDirty = hasUnsavedFamilyTalkChanges({
     activeTab,
     partner,
     memo,
     decided,
-    pending
+    pending,
+    cardTitle,
+    cardBody,
+    replyDrafts
   })
   const guard = useUnsavedChangesGuard(isDirty)
 
   const switchTab = (nextTabId) => {
     if (nextTabId === activeTab) return
     const performSwitch = () => {
+      userSwitchedTabRef.current = true
       if (activeTab === 'write') {
         setPartner('')
         setDecided('')
         setPending('')
         setMemo('')
+      } else if (activeTab === 'cards') {
+        setCardTitle('')
+        setCardBody('')
+        setReplyDrafts({})
       }
       setActiveTab(nextTabId)
       setAiError('')
     }
-    if (activeTab === 'write') {
+    if (activeTab === 'write' || activeTab === 'cards') {
       guard.runWithGuard(performSwitch)
     } else {
       performSwitch()
@@ -230,9 +292,9 @@ export default function FamilyTalk() {
   const handleRefreshCards = async () => {
     if (refreshingCards) return
     setRefreshingCards(true)
-    await refreshConsultCards()
+    const ok = await refreshConsultCards()
     setRefreshingCards(false)
-    toast('相談カードの最新状態を確認しました')
+    toast(ok ? '相談カードの最新状態を確認しました' : '最新状態の取得に失敗しました。通信環境をご確認ください')
   }
 
   const handleConvertCardToLog = (card) => {
@@ -453,9 +515,13 @@ export default function FamilyTalk() {
                 type="submit"
                 className="btn btn-primary btn-block"
                 style={{ marginTop: '.85rem' }}
-                disabled={!hasOwnerSession || sendingCard || !cardTitle.trim() || !cardBody.trim()}
+                disabled={!hasOwnerSession || !shareSettings.shareEnabled || sendingCard || !cardTitle.trim() || !cardBody.trim()}
               >
-                {sendingCard ? '送信しています…' : '家族ルームへ送る'}
+                {sendingCard
+                  ? '送信しています…'
+                  : !shareSettings.shareEnabled
+                    ? '家族共有を有効にすると送れます'
+                    : '家族ルームへ送る'}
               </button>
             </form>
 
@@ -576,10 +642,14 @@ export default function FamilyTalk() {
                   <button
                     type="button"
                     className="btn btn-primary btn-small"
-                    disabled={sendingReplyId === card.id || !(replyDrafts[card.id] || '').trim()}
+                    disabled={!hasOwnerSession || !shareSettings.shareEnabled || sendingReplyId === card.id || !(replyDrafts[card.id] || '').trim()}
                     onClick={() => handleSendReply(card.id)}
                   >
-                    {sendingReplyId === card.id ? '送信中…' : 'お返事する'}
+                    {sendingReplyId === card.id
+                      ? '送信中…'
+                      : !shareSettings.shareEnabled
+                        ? '共有停止中'
+                        : 'お返事する'}
                   </button>
                 </div>
 
@@ -588,12 +658,15 @@ export default function FamilyTalk() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-small"
-                      onClick={() =>
-                        toggleConsultCardStatus(
-                          card.id,
-                          card.status === 'resolved' ? 'open' : 'resolved'
-                        )
-                      }
+                      onClick={async () => {
+                        const nextStatus = card.status === 'resolved' ? 'open' : 'resolved'
+                        await toggleConsultCardStatus(card.id, nextStatus)
+                        if (nextStatus === 'resolved') {
+                          setJustResolvedCardId(card.id)
+                        } else if (justResolvedCardId === card.id) {
+                          setJustResolvedCardId(null)
+                        }
+                      }}
                     >
                       {card.status === 'resolved' ? '話し合い中に戻す' : '「まとまった」にする'}
                     </button>
@@ -614,6 +687,34 @@ export default function FamilyTalk() {
                     削除
                   </button>
                 </div>
+
+                {card.status === 'resolved' && justResolvedCardId === card.id && (
+                  <div
+                    style={{
+                      marginTop: '.7rem',
+                      padding: '.65rem .8rem',
+                      borderRadius: 'var(--radius-s)',
+                      background: 'var(--brand-tint)',
+                      border: '1px solid var(--brand-tint-2)'
+                    }}
+                  >
+                    <p style={{ fontSize: '.86rem', fontWeight: 700, color: 'var(--brand-deep)' }}>
+                      お疲れさまでした！この内容を記録に残したり、関連する準備項目を更新したりできます。
+                    </p>
+                    <div className="btn-row" style={{ marginTop: '.45rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-small"
+                        onClick={() => handleConvertCardToLog(card)}
+                      >
+                        話し合い記録へ転記する
+                      </button>
+                      <Link to="/items" className="btn btn-ghost btn-small">
+                        準備項目を見直す
+                      </Link>
+                    </div>
+                  </div>
+                )}
               </article>
             ))
           )}
@@ -623,7 +724,12 @@ export default function FamilyTalk() {
       {/* タブ2：家族ルーム共有 */}
       {activeTab === 'share' && (
         <div role="tabpanel" aria-labelledby="family-tab-share">
-          <FamilySharePanel />
+          <FamilySharePanel
+            onShareStarted={() => {
+              pendingInitialHydrationRef.current = false
+              userSwitchedTabRef.current = true
+            }}
+          />
         </div>
       )}
 

@@ -196,7 +196,7 @@ export default function SurveyQuestions() {
       setCurIdx(curIdx - 1)
       window.scrollTo(0, 0)
     } else {
-      navigate('/survey')
+      navigate(state.seenGuide ? '/' : '/guide')
     }
   }
 
@@ -303,7 +303,7 @@ export default function SurveyQuestions() {
           className="btn btn-ghost"
           onClick={handlePrev}
         >
-          {curIdx > 0 ? '前の質問にもどる' : '案内にもどる'}
+          {curIdx > 0 ? '前の質問にもどる' : state.seenGuide ? 'ホームにもどる' : '案内にもどる'}
         </button>
 
         <button

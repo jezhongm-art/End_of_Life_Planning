@@ -672,13 +672,16 @@ export default function Settings() {
         </div>
       </section>
 
-      {/* 初回案内の見直し */}
+      {/* 初回案内の見直し・アンケート */}
       <section className="card" style={{ marginTop: '1rem' }}>
-        <h3 className="card-title" style={{ fontSize: '1.04rem' }}>アプリの使い方</h3>
+        <h3 className="card-title" style={{ fontSize: '1.04rem' }}>アプリの使い方・アンケート</h3>
         <p className="card-sub">
-          アプリの概要や3つの流れをもう一度確認できます。
+          アプリの流れや生活状況アンケートの結果をいつでも見直せます。
         </p>
-        <div style={{ marginTop: '.7rem' }}>
+        <div style={{ marginTop: '.7rem', display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
+          <Link to="/survey" className="btn btn-sub btn-block">
+            生活状況アンケートを見る・やり直す
+          </Link>
           <Link to="/guide" className="btn btn-ghost btn-block">
             使い方画面を見る
           </Link>

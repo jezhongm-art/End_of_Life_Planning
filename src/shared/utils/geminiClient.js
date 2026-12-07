@@ -1,4 +1,5 @@
-import { ITEMS } from '../../memberB/items.js'
+import { ITEMS, PUBLIC_CONTACTS } from '../../memberB/items.js'
+import { isSoloUser, pickPriorityItem, resolveLatestAnalysis } from '../../memberC/rules.js'
 import {
   GEMINI_ENDPOINT,
   GEMINI_MODEL,
@@ -87,7 +88,7 @@ export async function checkServerAiStatus(fetchFn = globalThis.fetch) {
 
 const ITEM_PRESET_QUESTIONS = {
   contacts: [
-    '緊急連絡先のメモには、名前と電話番号のほかに何を書くとよいですか？',
+    '緊急連絡先の一覧には、名前と電話番号のほかに何を書くとよいですか？',
     'かかりつけ医やよく行く病院の情報は、家族にどう伝えておけばよいですか？',
     '頼れる身内が近くにいないとき、急な入院の保証人や連絡先はどうすればよいですか？'
   ],
@@ -103,7 +104,7 @@ const ITEM_PRESET_QUESTIONS = {
   ],
   money: [
     '通帳やカードが多くて整理しきれないときは、どこから始めればよいですか？',
-    '口座の一覧メモには、最低限どんなことだけ書いておけば十分ですか？',
+    '口座の一覧表には、最低限どんなことだけ書いておけば十分ですか？',
     '古い通帳や見当たらない書類があるときは、どうすればよいですか？'
   ],
   insurance: [
@@ -138,40 +139,80 @@ const ITEM_PRESET_QUESTIONS = {
   ],
   pet: [
     'ペットの引き継ぎ先がすぐ見つからないときは、どんな方法がありますか？',
-    'お世話メモには、ペットについてどんなことを書いておくと安心ですか？',
+    'ペットのお世話の引き継ぎには、どんなことを書き残しておくと安心ですか？',
     'ペットの将来の費用について相談できる窓口や仕組みはありますか？'
   ],
   digital: [
     'スマホの暗証番号を紙に書かずに、いざというとき家族へ伝える方法はありますか？',
     '毎月引き落とされているネット契約や定期払いを調べるコツを教えてください。',
-    'ネット銀行やネット通販の会社名だけをメモするとき、何を書けばよいですか？'
+    'ネット銀行やネット通販の会社名だけを書き出すとき、何を書けばよいですか？'
   ]
 }
 
 export function getScreenSupportContext(pathname = '/', search = '', state = {}) {
   const params = new URLSearchParams(search || '')
   const itemId = params.get('id')
+  const solo = isSoloUser(state)
+  const soloNote = solo
+    ? '利用者は現在、おひとりで準備を進めたい（または身近に頼れる家族がいない）状況です。家族への相談を前提とせず、ご本人で進められる工夫や地域の公的相談窓口（地域包括支援センター・法テラス等）を優先して案内してください。'
+    : ''
+
   const activeItem =
     (pathname.startsWith('/items/detail') || pathname.startsWith('/items/info')) && itemId
       ? ITEMS.find((it) => it.id === itemId)
       : null
 
   if (activeItem) {
+    const doneArr = state?.items?.[activeItem.id]?.done || []
+    const itemState = state?.items?.[activeItem.id]?.state || 'notyet'
+    const firstUncheckedIdx = activeItem.steps.findIndex((_, idx) => !doneArr[idx])
+    const currentStepText =
+      itemState === 'na'
+        ? 'この項目は「対象外」に設定されています。'
+        : itemState === 'done' || firstUncheckedIdx === -1
+          ? 'すべての手順が完了しています。'
+          : `現在、手順${firstUncheckedIdx + 1}/${activeItem.steps.length}「${activeItem.steps[firstUncheckedIdx]}」に取り組んでいます。`
+
+    const presets = ITEM_PRESET_QUESTIONS[activeItem.id] || [
+      `「${activeItem.title}」は最初の一歩として何から始めればよいですか？`,
+      '途中でわからなくなったときは、どこに相談できますか？',
+      solo ? 'ひとりで進めるときの公的な相談先を教えてください。' : '家族にはどのように伝えておくと安心ですか？'
+    ]
+
     return {
       screenLabel: `準備項目「${activeItem.title}」`,
-      contextSummary: `利用者は現在、準備項目「${activeItem.title}」（${activeItem.desc}）を確認中です。`,
-      presets: ITEM_PRESET_QUESTIONS[activeItem.id] || [
-        `「${activeItem.title}」は最初の一歩として何から始めればよいですか？`,
-        '途中でわからなくなったときは、どこに相談できますか？',
-        '家族にはどのように伝えておくと安心ですか？'
+      activeItem,
+      isSolo: solo,
+      fallbackLead: activeItem.guide?.lead || activeItem.desc,
+      fallbackPoints: activeItem.guide?.points || [],
+      fallbackLinks: activeItem.guide?.links || [PUBLIC_CONTACTS.chiikiHoukatsu, PUBLIC_CONTACTS.houterasu],
+      contextSummary: [
+        `利用者は現在、準備項目「${activeItem.title}」（${activeItem.desc}）を確認中です。`,
+        currentStepText,
+        soloNote
       ]
+        .filter(Boolean)
+        .join(' '),
+      presets
     }
   }
+
+  const defaultLinks = [PUBLIC_CONTACTS.chiikiHoukatsu, PUBLIC_CONTACTS.houterasu]
 
   if (pathname.startsWith('/survey')) {
     return {
       screenLabel: '「生活状況アンケート」',
-      contextSummary: '利用者は現在、生活状況アンケートの案内・回答・結果画面を見ています。',
+      activeItem: null,
+      isSolo: solo,
+      fallbackLead: 'わからない質問は「わからない・スキップ」を選んで大丈夫です。あとからいつでも見直せます。',
+      fallbackPoints: [
+        '答えに迷ったらスキップしても結果が表示されます。',
+        '途中で「一時保存する」を押すと、次回は続きから再開できます。'
+      ],
+      fallbackLinks: defaultLinks,
+      contextSummary: ['利用者は現在、生活状況アンケートの案内・回答・結果画面を見ています。', soloNote]
+        .filter(Boolean)
+        .join(' '),
       presets: [
         '質問の答えに迷ったりわからないときは、どう選べばよいですか？',
         'アンケートの途中で疲れたら、やめても大丈夫ですか？',
@@ -183,11 +224,21 @@ export function getScreenSupportContext(pathname = '/', search = '', state = {})
   if (pathname.startsWith('/memories')) {
     return {
       screenLabel: '「希望・思い出帳」',
-      contextSummary: '利用者は現在、思い出や家族へのメッセージを記録する画面を見ています。',
+      activeItem: null,
+      isSolo: solo,
+      fallbackLead: '短いひとことや写真1枚からでも気軽に記録できます。',
+      fallbackPoints: [
+        '書き出しに迷ったら、画面上の質問テーマを選ぶと書きやすくなります。',
+        '書いた内容は後からいつでも編集・見直しができます。'
+      ],
+      fallbackLinks: defaultLinks,
+      contextSummary: ['利用者は現在、思い出や大切な気持ちを記録する「希望・思い出帳」を見ています。', soloNote]
+        .filter(Boolean)
+        .join(' '),
       presets: [
-        '思い出帳には、どんなことを書くと家族が喜びますか？',
+        '思い出帳には、どんなことを書くと気持ちが整理しやすいですか？',
         '長い文章が思いつかないときは、どんな書き方がありますか？',
-        '家族への「ありがとう」を伝える良い例文を教えてください。'
+        '大切な人へ「ありがとう」を伝える良い例文を教えてください。'
       ]
     }
   }
@@ -195,11 +246,24 @@ export function getScreenSupportContext(pathname = '/', search = '', state = {})
   if (pathname.startsWith('/family')) {
     return {
       screenLabel: '「家族との話し合い」',
-      contextSummary: '利用者は現在、家族との話し合いや相談の練習画面を見ています。',
+      activeItem: null,
+      isSolo: solo,
+      fallbackLead: 'すべてを一度に話す必要はありません。共有したい範囲だけを選んで、少しずつ進められます。',
+      fallbackPoints: [
+        '「家族ルーム共有」では、見せる範囲を項目ごとに選べます。',
+        '身近に頼れるご家族がいない場合は、地域の公的窓口（地域包括支援センター・法テラス等）にも相談できます。'
+      ],
+      fallbackLinks: defaultLinks,
+      contextSummary: [
+        '利用者は現在、家族との話し合い・相談カード・家族ルーム共有の画面を見ています。',
+        soloNote
+      ]
+        .filter(Boolean)
+        .join(' '),
       presets: [
         '終活の話を家族に切り出すとき、角が立たない言い方を教えてください。',
         '最初の話し合いでは、どんなことから話すとスムーズですか？',
-        '話し合った内容は、何をメモに残しておくとよいですか？'
+        '話し合った内容は、何を話し合い記録に残しておくとよいですか？'
       ]
     }
   }
@@ -207,23 +271,51 @@ export function getScreenSupportContext(pathname = '/', search = '', state = {})
   if (pathname.startsWith('/wishes')) {
     return {
       screenLabel: '「やってみたいこと」',
-      contextSummary: '利用者は現在、これからの楽しみやごほうびを登録する画面を見ています。',
+      activeItem: null,
+      isSolo: solo,
+      fallbackLead: '準備の合間の小さな楽しみを1つ「ごほうび」に決めると、前向きに続けやすくなります。',
+      fallbackPoints: [
+        'おいしいお茶やお散歩など、身近な楽しみから登録して大丈夫です。',
+        '達成したらチェックを入れて、次のごほうびを選べます。'
+      ],
+      fallbackLinks: defaultLinks,
+      contextSummary: ['利用者は現在、これからの楽しみやごほうびを登録する画面を見ています。', soloNote]
+        .filter(Boolean)
+        .join(' '),
       presets: [
         'やってみたいことが思い浮かばないときのヒントを教えてください。',
         '無理なく楽しめる、おすすめの小さなごほうびはありますか？',
-        '家族と一緒に出かける予定を立てるコツを教えてください。'
+        solo ? 'ひとりでも気分転換になる楽しいごほうびの例を教えてください。' : '家族と一緒に出かける予定を立てるコツを教えてください。'
       ]
     }
   }
 
-  const nextItem = ITEMS.find((it) => it.id === state?.priority) || ITEMS[0]
+  const picked = pickPriorityItem(
+    resolveLatestAnalysis(state),
+    state?.items || {},
+    state?.priority || null
+  )
+  const nextItem = picked?.item || ITEMS.find((it) => it.id === state?.priority) || ITEMS[0]
   return {
     screenLabel: '終活の準備全般',
-    contextSummary: `利用者は現在、ホームや一覧などの画面を見ています。優先項目は「${nextItem.title}」です。`,
+    activeItem: null,
+    isSolo: solo,
+    fallbackLead: `まずは「${nextItem.title}」の最初の一歩から、無理のないペースで進めてみましょう。`,
+    fallbackPoints: [
+      '一度に全部終わらせる必要はありません。1手順ずつ進められます。',
+      '判断に迷うときは、下の公的相談窓口へお電話でも相談できます。'
+    ],
+    fallbackLinks: defaultLinks,
+    contextSummary: [
+      `利用者は現在、ホームや一覧などの画面を見ています。優先項目は「${nextItem.title}」です。`,
+      soloNote
+    ]
+      .filter(Boolean)
+      .join(' '),
     presets: [
       `「${nextItem.title}」は、まず何から始めればよいですか？`,
       '終活の準備を無理なく少しずつ進めるコツを教えてください。',
-      'ひとりでは決められないことがあるとき、誰に相談すればよいですか？'
+      'ひとりでは決められないことがあるとき、どこに相談すればよいですか？'
     ]
   }
 }

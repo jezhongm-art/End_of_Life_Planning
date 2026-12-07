@@ -1,29 +1,39 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
-import { ITEMS } from './items'
+import { getItemSurveyRecommendation, getOrderedItems } from '../memberC/rules'
 import { StatusBadge } from './StatusBadge'
 import { ProgressBar } from '../shared/components/ProgressBar'
 import { Icon } from '../shared/components/SvgIcons'
 
 const PAGE_SIZE = 3
 
-const FILTER_TABS = [
-  { id: 'doing', label: (remaining) => `これから（${remaining}）` },
-  { id: 'done', label: (_, done) => `完了済み（${done}）` }
-]
-
 export default function ItemList() {
   const { state, calcProgress } = useApp()
   const progress = calcProgress()
-  const remainingCount = progress.total - progress.doneCount
+  const remainingCount = Math.max(0, progress.applicableCount - progress.doneCount)
 
-  const [filter, setFilter] = useState('doing') // doing | done
+  const [filter, setFilter] = useState('doing') // doing | done | na
   const [page, setPage] = useState(0)
 
-  const filteredItems = ITEMS.filter((item) => {
+  const filterTabs = [
+    { id: 'doing', label: `これから（${remainingCount}）` },
+    { id: 'done', label: `完了済み（${progress.doneCount}）` },
+    ...(progress.naCount > 0 ? [{ id: 'na', label: `対象外（${progress.naCount}）` }] : [])
+  ]
+
+  useEffect(() => {
+    if (filter === 'na' && progress.naCount === 0) {
+      setFilter('doing')
+    }
+  }, [filter, progress.naCount])
+
+  const orderedItems = getOrderedItems(state)
+  const filteredItems = orderedItems.filter((item) => {
     const itemState = state.items[item.id]?.state || 'notyet'
-    return filter === 'done' ? itemState === 'done' : itemState !== 'done'
+    if (filter === 'done') return itemState === 'done'
+    if (filter === 'na') return itemState === 'na'
+    return itemState !== 'done' && itemState !== 'na'
   })
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE))
@@ -37,30 +47,33 @@ export default function ItemList() {
   const handleTabKeyDown = (e, idx) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault()
-      const next = FILTER_TABS[(idx + 1) % FILTER_TABS.length]
+      const dir = e.key === 'ArrowRight' ? 1 : -1
+      const next = filterTabs[(idx + dir + filterTabs.length) % filterTabs.length]
       setFilter(next.id)
       document.getElementById(`item-filter-tab-${next.id}`)?.focus()
     }
   }
 
+  const progressLabel =
+    progress.naCount > 0
+      ? `対象${progress.applicableCount}項目のうち ${progress.doneCount}項目完了（対象外${progress.naCount}件）`
+      : `全${progress.total}項目のうち ${progress.doneCount}項目完了`
+
   return (
     <div className="screen-anim">
-      {/* シンプルな進み具合（重複タイトルカードなし） */}
+      {/* シンプルな進み具合 */}
       <div className="plain-head">
-        <ProgressBar
-          pct={progress.pct}
-          label={`全${ITEMS.length}項目のうち ${progress.doneCount}項目完了`}
-        />
+        <ProgressBar pct={progress.pct} label={progressLabel} />
       </div>
 
-      {/* 2択フィルタータブ */}
+      {/* フィルタータブ */}
       <div
-        className="segtabs"
+        className={`segtabs ${filterTabs.length === 3 ? 'segtabs-3' : ''}`}
         style={{ marginTop: '.75rem' }}
         role="tablist"
         aria-label="準備項目の絞り込み"
       >
-        {FILTER_TABS.map((tab, idx) => {
+        {filterTabs.map((tab, idx) => {
           const isSelected = filter === tab.id
           return (
             <button
@@ -74,34 +87,50 @@ export default function ItemList() {
               onClick={() => setFilter(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
             >
-              {tab.label(remainingCount, progress.doneCount)}
+              {tab.label}
             </button>
           )
         })}
       </div>
 
-      {/* 1回に3件ずつ・2要素（項目名＋状態）のみ表示 */}
+      {/* 診断おすすめ順で3件ずつ表示（おすすめ印＋状態＋手順進捗） */}
       <div role="tabpanel" aria-labelledby={`item-filter-tab-${filter}`}>
         {visibleItems.length === 0 ? (
           <div className="empty">
             {filter === 'done'
               ? 'まだ完了した項目はありません。'
-              : 'すべての項目が完了しています。'}
+              : filter === 'na'
+                ? '対象外に設定した項目はありません。'
+                : '対象の準備項目がすべて完了しています。'}
           </div>
         ) : (
           visibleItems.map((item) => {
             const itemState = state.items[item.id]?.state || 'notyet'
+            const doneSteps = (state.items[item.id]?.done || []).filter(Boolean).length
             const isPriority = state.priority === item.id
+            const rec = getItemSurveyRecommendation(state, item.id)
 
             return (
               <Link
                 key={item.id}
                 to={`/items/detail?id=${item.id}`}
-                className={`rowitem rowitem-compact ${isPriority && itemState !== 'done' ? 'priority' : ''}`}
+                className={`rowitem rowitem-compact ${isPriority && itemState !== 'done' && itemState !== 'na' ? 'priority' : ''}`}
               >
                 <div className="r-main">
                   <span className="r-title">{item.title}</span>
-                  <StatusBadge state={itemState} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem', flexWrap: 'wrap' }}>
+                    <StatusBadge state={itemState} />
+                    {itemState !== 'na' && (
+                      <span style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--muted)' }}>
+                        手順 {doneSteps}/{item.steps.length}
+                      </span>
+                    )}
+                    {isPriority && itemState !== 'done' && itemState !== 'na' ? (
+                      <span className="tag tag-brand">次にすること</span>
+                    ) : rec && itemState !== 'done' && itemState !== 'na' ? (
+                      <span className="tag tag-amber">おすすめ</span>
+                    ) : null}
+                  </div>
                 </div>
 
                 <Icon name="chev" stroke className="chev" />
@@ -111,7 +140,7 @@ export default function ItemList() {
         )}
       </div>
 
-      {/* ページ送り（3件ずつ表示して視線と操作を制限） */}
+      {/* ページ送り */}
       {totalPages > 1 && (
         <div className="pager" aria-label="ページの切り替え">
           <button
@@ -144,14 +173,12 @@ export default function ItemList() {
         </div>
       )}
 
-      {/* アンケート未完了時のシンプルな誘導リンク */}
-      {!state.quizDone && (
-        <div style={{ marginTop: '1.15rem', textAlign: 'center' }}>
-          <Link to="/survey" className="btn btn-sub btn-block">
-            迷ったら：質問でおすすめを探す
-          </Link>
-        </div>
-      )}
+      {/* アンケートへのアクセス（未完了でも完了後でも開ける） */}
+      <div style={{ marginTop: '1.15rem', textAlign: 'center' }}>
+        <Link to="/survey" className={`btn ${state.quizDone ? 'btn-ghost btn-small' : 'btn-sub btn-block'}`}>
+          {state.quizDone ? 'アンケート結果を見る・やり直す' : '迷ったら：質問でおすすめを探す'}
+        </Link>
+      </div>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
 import { MEMO_QUESTIONS } from '../shared/wishes'
 import { Icon } from '../shared/components/SvgIcons'
@@ -221,6 +222,16 @@ export default function Memories() {
 
   return (
     <div className="screen-anim">
+      {/* 「楽しみ」タブ内の切り替え（やってみたいこと／希望・思い出帳） */}
+      <div className="segtabs" style={{ marginBottom: '.85rem' }} role="navigation" aria-label="楽しみメニューの切り替え">
+        <Link to="/wishes" className="segtab" style={{ textDecoration: 'none' }}>
+          ごほうび・やりたいこと（{state.wishes.length}）
+        </Link>
+        <span className="segtab on" aria-current="page">
+          希望・思い出帳
+        </span>
+      </div>
+
       {/* 画面説明 */}
       <section className="card">
         <h2 className="card-title">希望・思い出帳</h2>

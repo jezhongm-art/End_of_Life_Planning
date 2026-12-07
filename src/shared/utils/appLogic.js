@@ -4,7 +4,8 @@ import {
   computeAnalysisFromAnswers,
   computeQuizFlow,
   migrateQuizAnswers,
-  pickPriorityItem
+  pickPriorityItem,
+  resolveAnswerOption
 } from '../../memberC/rules.js'
 
 export const SCHEMA_VERSION = 2
@@ -197,6 +198,14 @@ export function normalizeLoadedState(parsed) {
   merged.quizPreview = Boolean(parsed?.quizPreview || (!parsed?.quizDone && parsed?.analysis))
   merged.rewardConsult = { ...base.rewardConsult, ...(parsed?.rewardConsult || {}) }
 
+  // 達成済みまたは存在しないごほうび目標が居座らないよう補正
+  if (merged.rewardWishId) {
+    const targetWish = merged.wishes.find((w) => w.id === merged.rewardWishId)
+    if (!targetWish || targetWish.done) {
+      merged.rewardWishId = null
+    }
+  }
+
   // アプリ更新時や項目進捗の変化に合わせて常に最新ルールで再計算する
   if (merged.quizDone || merged.quizPreview) {
     merged.analysis = computeAnalysisFromAnswers(merged.quizAnswers, normalizedItems, {
@@ -206,7 +215,128 @@ export function normalizeLoadedState(parsed) {
     merged.analysis = null
   }
 
+  // priority が完了・対象外・不正値のまま残らないよう最新優先項目へ同期する
+  const priState = normalizedItems[merged.priority]?.state
+  if (!priState || priState === 'done' || priState === 'na') {
+    const picked = pickPriorityItem(merged.analysis, normalizedItems, null)
+    if (picked?.id) {
+      merged.priority = picked.id
+    }
+  }
+
   return merged
+}
+
+/**
+ * アンケートで「整理済み・すでに伝えている」等と答えた未着手項目を初期完了状態に反映する
+ */
+export function applyQuizKnownToItems(answers = {}, itemsMap = {}) {
+  const flow = computeQuizFlow(answers)
+  const nextItems = { ...itemsMap }
+  const markedDoneIds = []
+
+  flow.forEach((qId) => {
+    const opt = resolveAnswerOption(qId, answers[qId])
+    if (!Array.isArray(opt?.known)) return
+    opt.known.forEach((itemId) => {
+      const itemDef = ITEMS.find((it) => it.id === itemId)
+      if (!itemDef) return
+      const cur = nextItems[itemId] || {
+        state: 'notyet',
+        done: itemDef.steps.map(() => false)
+      }
+      if (cur.state === 'notyet') {
+        nextItems[itemId] = {
+          state: 'done',
+          done: itemDef.steps.map(() => true)
+        }
+        markedDoneIds.push(itemId)
+      }
+    })
+  })
+
+  return { nextItems, markedDoneIds }
+}
+
+/**
+ * 家族からの新着相談カード・返信の未読件数と最新1件を算出する
+ */
+export function getUnreadFamilyActivity(consultCards = [], lastSeenAt = null) {
+  const seenMs = lastSeenAt ? Date.parse(lastSeenAt) : 0
+  let unreadCount = 0
+  let latest = null
+
+  ;(consultCards || []).forEach((card) => {
+    if (card.authorRole === 'family') {
+      const ms = Date.parse(card.createdAt || '') || 0
+      if (!seenMs || ms > seenMs) {
+        unreadCount += 1
+        if (!latest || ms > latest.ms) {
+          latest = {
+            ms,
+            authorName: card.authorName || 'ご家族',
+            title: card.title || '相談カード',
+            createdAt: card.createdAt
+          }
+        }
+      }
+    }
+    ;(card.replies || []).forEach((rep) => {
+      if (rep.authorRole === 'family') {
+        const ms = Date.parse(rep.createdAt || '') || 0
+        if (!seenMs || ms > seenMs) {
+          unreadCount += 1
+          if (!latest || ms > latest.ms) {
+            latest = {
+              ms,
+              authorName: rep.authorName || 'ご家族',
+              title: card.title || '相談カード',
+              createdAt: rep.createdAt
+            }
+          }
+        }
+      }
+    })
+  })
+
+  return { unreadCount, latest }
+}
+
+const VALID_FAMILY_TABS = new Set(['cards', 'share', 'write'])
+
+export function resolveInitialFamilyTab({ tabParam, hasOwnerSession, shareEnabled } = {}) {
+  if (VALID_FAMILY_TABS.has(tabParam)) {
+    return tabParam
+  }
+  return hasOwnerSession && shareEnabled ? 'cards' : 'share'
+}
+
+export function resolveHydratedFamilyTab({
+  tabParam,
+  userSwitchedTab = false,
+  pendingInitialHydration = false,
+  cloudStatus = 'uninitialized',
+  hasOwnerSession = false,
+  shareEnabled = false,
+  activeTab = 'share'
+} = {}) {
+  if (!pendingInitialHydration) {
+    return { nextTab: activeTab, nextPendingHydration: false }
+  }
+  if (cloudStatus === 'loading') {
+    return { nextTab: activeTab, nextPendingHydration: true }
+  }
+  const shouldSwitchToCards =
+    !tabParam &&
+    !userSwitchedTab &&
+    hasOwnerSession &&
+    shareEnabled &&
+    activeTab === 'share'
+
+  return {
+    nextTab: shouldSwitchToCards ? 'cards' : activeTab,
+    nextPendingHydration: false
+  }
 }
 
 export function getQuizResumeIndex(answers = {}) {
@@ -219,18 +349,20 @@ export function getQuizResumeIndex(answers = {}) {
 }
 
 export function computeHomeProgress(state) {
-  const done = ITEMS.filter((it) => (state.items[it.id]?.state || 'notyet') === 'done')
-  const pct = ITEMS.length ? Math.round((done.length / ITEMS.length) * 100) : 0
-
   const countByState = {
     notyet: 0,
     doing: 0,
-    done: 0
+    done: 0,
+    na: 0
   }
   ITEMS.forEach((it) => {
     const st = state.items[it.id]?.state || 'notyet'
     countByState[st] = (countByState[st] || 0) + 1
   })
+
+  const applicableItems = ITEMS.filter((it) => (state.items[it.id]?.state || 'notyet') !== 'na')
+  const done = applicableItems.filter((it) => (state.items[it.id]?.state || 'notyet') === 'done')
+  const pct = applicableItems.length ? Math.round((done.length / applicableItems.length) * 100) : 100
 
   const liveAnalysis =
     state.quizDone || state.quizPreview
@@ -242,8 +374,9 @@ export function computeHomeProgress(state) {
 
   return {
     total: ITEMS.length,
-    applicableCount: ITEMS.length,
+    applicableCount: applicableItems.length,
     doneCount: done.length,
+    naCount: countByState.na,
     pct,
     countByState,
     nextItem

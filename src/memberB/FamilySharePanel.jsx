@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 import { RecoveryCardModal } from '../shared/components/RecoveryCardModal'
@@ -11,9 +12,10 @@ const SCOPE_OPTIONS = [
   { key: 'talkLogs', label: '話し合いの記録' }
 ]
 
-export function FamilySharePanel() {
+export function FamilySharePanel({ onShareStarted } = {}) {
   const {
     state,
+    ownerSession,
     hasOwnerSession,
     shareSettings,
     saveShareSettings,
@@ -53,6 +55,7 @@ export function FamilySharePanel() {
       return
     }
     setSaving(true)
+    onShareStarted?.()
     try {
       await startFamilyShare({
         passcode: code,
@@ -72,6 +75,7 @@ export function FamilySharePanel() {
     if (saving) return
     setErrorMsg('')
     setSaving(true)
+    onShareStarted?.()
     try {
       await saveShareSettings({
         shareEnabled: true,
@@ -155,6 +159,41 @@ export function FamilySharePanel() {
       setErrorMsg(err?.message || '招待リンクの再発行に失敗しました。')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const buildInviteMessage = () => {
+    const ownerLabel = state.name ? `${state.name}の` : ''
+    return [
+      `${ownerLabel}「終活みちしるべ」家族ルームへの招待です。`,
+      '下のリンクから開いて、別でお伝えする合言葉（数字）を入力してください。',
+      inviteUrl
+    ].join('\n')
+  }
+
+  const handleShareInviteMessage = async () => {
+    if (!inviteUrl) return
+    const text = buildInviteMessage()
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: '終活みちしるべ 家族ルームのご案内',
+          text
+        })
+        return
+      } catch (err) {
+        if (err?.name === 'AbortError') return
+      }
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+        toast('招待メッセージをコピーしました（LINEやメールに貼り付けて送れます）')
+      } else {
+        toast('QRコードボタンからリンクをご確認ください')
+      }
+    } catch {
+      toast('QRコードボタンからリンクをご確認ください')
     }
   }
 
@@ -296,17 +335,54 @@ export function FamilySharePanel() {
                 type="button"
                 className="btn btn-primary btn-block"
                 style={{ minHeight: '3.15rem', fontWeight: 800 }}
-                onClick={handleCopyInvite}
+                onClick={handleShareInviteMessage}
               >
-                招待リンクをコピー
+                LINEやメールで招待を送る
               </button>
-              <button
-                type="button"
-                className="btn btn-sub btn-block"
-                onClick={() => setShowInviteModal(true)}
-              >
-                QRコードを表示
-              </button>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="btn btn-sub btn-small"
+                  style={{ flex: 1 }}
+                  onClick={handleCopyInvite}
+                >
+                  リンクだけコピー
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sub btn-small"
+                  style={{ flex: 1 }}
+                  onClick={() => setShowInviteModal(true)}
+                >
+                  QRコードを表示
+                </button>
+              </div>
+            </div>
+
+            {/* 控えIDと暗証番号の明確な案内 */}
+            <div
+              style={{
+                marginTop: '.9rem',
+                padding: '.7rem .8rem',
+                borderRadius: 'var(--radius-s)',
+                background: 'var(--surface-2)',
+                border: '1px solid var(--line)',
+                fontSize: '.85rem',
+                lineHeight: 1.6
+              }}
+            >
+              {ownerSession?.recoveryCode && (
+                <p style={{ margin: 0, fontWeight: 700, color: 'var(--ink)' }}>
+                  ご本人の控えID：<strong>{ownerSession.recoveryCode}</strong>
+                </p>
+              )}
+              <p className="note" style={{ marginTop: '.2rem' }}>
+                ※ 最初に決めた合言葉は、ご本人の機種変更用「暗証番号」としても登録されます。ご家族用と別にしたい場合は
+                <Link to="/settings" style={{ color: 'var(--brand-deep)', fontWeight: 700, marginLeft: '.25rem' }}>
+                  基本設定から変更
+                </Link>
+                できます。
+              </p>
             </div>
 
             {errorMsg && (

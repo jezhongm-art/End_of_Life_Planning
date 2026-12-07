@@ -87,6 +87,35 @@ test('画面コンテキストに応じて異なるワンタップ質問候補�
   const surveyCtx = getScreenSupportContext('/survey/q', '', {})
   assert.equal(surveyCtx.screenLabel, '「生活状況アンケート」')
   assert.equal(surveyCtx.presets.length, 3)
+
+  // 現在手順とおひとりさま文脈、静的フォールバック情報が渡されること
+  const stepSoloCtx = getScreenSupportContext('/items/detail', '?id=money', {
+    items: { money: { state: 'doing', done: [true, false, false, false] } },
+    quizAnswers: { q_family_2: 'alone' }
+  })
+  assert.ok(stepSoloCtx.contextSummary.includes('手順2/4'), '現在の手順番号が文脈に含まれるべき')
+  assert.ok(stepSoloCtx.contextSummary.includes('おひとり'), 'おひとりさま文脈が含まれるべき')
+  assert.ok(stepSoloCtx.fallbackLinks.length >= 1, 'フォールバック相談先が含まれるべき')
+
+  // 対象外（na）項目を開いているときは手順1/4ではなく対象外として文脈を渡す
+  const naCtx = getScreenSupportContext('/items/detail', '?id=pet', {
+    items: { pet: { state: 'na', done: [false, false, false, false] } }
+  })
+  assert.ok(naCtx.contextSummary.includes('対象外'), '対象外状態が文脈に含まれるべき')
+  assert.ok(!naCtx.contextSummary.includes('手順1/4'), '対象外項目を手順1/4と誤認してはいけない')
+
+  // ホーム全般のAI文脈でも完了済みpriorityではなく未完了の優先項目が選ばれる
+  const homeCtx = getScreenSupportContext('/', '', {
+    priority: 'money',
+    quizDone: true,
+    quizAnswers: { q_digital_1: 'using' },
+    items: { money: { state: 'done', done: [true, true, true, true] } }
+  })
+  assert.ok(homeCtx.contextSummary.includes('スマホ・ネット契約'), '完了済み項目ではなく次の優先項目がAI文脈に渡されるべき')
+
+  // 家族画面コンテキストに旧表現「相談の練習」が残っていないこと
+  const familyCtx = getScreenSupportContext('/family', '', {})
+  assert.ok(!familyCtx.contextSummary.includes('相談の練習'))
 })
 
 test('思い出の整えと話し合いメモの整理が動作する', async () => {
