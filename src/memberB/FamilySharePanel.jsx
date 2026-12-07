@@ -4,37 +4,25 @@ import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 import { RecoveryCardModal } from '../shared/components/RecoveryCardModal'
 
 const SCOPE_OPTIONS = [
-  {
-    key: 'wishes',
-    label: 'やってみたいこと・ごほうび目標',
-    desc: 'これから楽しみたい予定や目標をご家族と共有します'
-  },
-  {
-    key: 'memos',
-    label: '希望・思い出帳（写真を含む）',
-    desc: '書き留めた思い出や添えた写真をご家族が見られます'
-  },
-  {
-    key: 'items',
-    label: '準備項目の進み具合',
-    desc: '12項目の進捗（完了・準備中・未着手）と優先項目を見られます'
-  },
-  {
-    key: 'analysis',
-    label: 'アンケートのおすすめ結果',
-    desc: 'おすすめの準備順位のみを共有します（個別の質問回答は公開されません）'
-  },
-  {
-    key: 'talkLogs',
-    label: '話し合いの記録',
-    desc: '「決まったこと」「保留」などのメモをご家族と共有します'
-  }
+  { key: 'wishes', label: 'やってみたいこと・ごほうび目標' },
+  { key: 'memos', label: '希望・思い出帳（写真を含む）' },
+  { key: 'items', label: '準備項目の進み具合' },
+  { key: 'analysis', label: 'アンケートのおすすめ結果' },
+  { key: 'talkLogs', label: '話し合いの記録' }
 ]
 
 export function FamilySharePanel() {
-  const { state, shareSettings, saveShareSettings, toast } = useApp()
+  const {
+    state,
+    hasOwnerSession,
+    shareSettings,
+    saveShareSettings,
+    startFamilyShare,
+    toast
+  } = useApp()
 
   const [passcodeInput, setPasscodeInput] = useState('')
+  const [newPasscodeInput, setNewPasscodeInput] = useState('')
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [showInviteModal, setShowInviteModal] = useState(false)
@@ -45,29 +33,70 @@ export function FamilySharePanel() {
     setLocalScopes(shareSettings.sharedScopes)
   }, [shareSettings.sharedScopes])
 
+  const isSharingActive = Boolean(
+    hasOwnerSession && shareSettings.shareEnabled && shareSettings.shareCode
+  )
+
   const inviteUrl =
     typeof window !== 'undefined' && shareSettings.shareCode
       ? `${window.location.origin}${window.location.pathname}#/family-room?code=${encodeURIComponent(shareSettings.shareCode)}`
       : ''
 
-  const handleToggleShare = async (nextEnabled) => {
+  // STEP 1: 合言葉を入力して招待リンク作成（未アカウントなら自動作成＋公開）
+  const handleStartStep1 = async (e) => {
+    e.preventDefault()
     if (saving) return
     setErrorMsg('')
-    if (nextEnabled && !shareSettings.hasPasscode && !/^\d{4,6}$/.test(passcodeInput.trim())) {
-      setErrorMsg('家族ルームを公開するには、先に下の欄で4〜6桁の合言葉をご設定ください。')
+    const code = passcodeInput.trim()
+    if (!/^\d{4,6}$/.test(code)) {
+      setErrorMsg('4〜6桁の数字で入力してください。')
       return
     }
     setSaving(true)
     try {
-      await saveShareSettings({
-        shareEnabled: nextEnabled,
-        sharedScopes: localScopes,
-        passcode: passcodeInput.trim() || undefined
+      await startFamilyShare({
+        passcode: code,
+        sharedScopes: localScopes
       })
-      if (passcodeInput.trim()) setPasscodeInput('')
-      toast(nextEnabled ? '家族ルームを公開しました' : '家族ルームの公開を停止しました')
+      setPasscodeInput('')
+      toast('招待リンクを作成しました')
     } catch (err) {
-      setErrorMsg(err?.message || '共有設定の保存に失敗しました。')
+      setErrorMsg(err?.message || '共有の開始に失敗しました。')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // 一時停止中から前回の合言葉で再開
+  const handleResumeShare = async () => {
+    if (saving) return
+    setErrorMsg('')
+    setSaving(true)
+    try {
+      await saveShareSettings({
+        shareEnabled: true,
+        sharedScopes: localScopes
+      })
+      toast('家族共有を再開しました')
+    } catch (err) {
+      setErrorMsg(err?.message || '再開に失敗しました。')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handlePauseShare = async () => {
+    if (saving) return
+    setErrorMsg('')
+    setSaving(true)
+    try {
+      await saveShareSettings({
+        shareEnabled: false,
+        sharedScopes: localScopes
+      })
+      toast('家族共有を一時停止しました')
+    } catch (err) {
+      setErrorMsg(err?.message || '一時停止に失敗しました。')
     } finally {
       setSaving(false)
     }
@@ -80,20 +109,20 @@ export function FamilySharePanel() {
     setSaving(true)
     try {
       await saveShareSettings({ sharedScopes: nextScopes })
-      toast('公開する範囲を更新しました')
+      toast('見せる範囲を更新しました')
     } catch (err) {
       setLocalScopes(localScopes)
-      setErrorMsg(err?.message || '公開範囲の更新に失敗しました。')
+      setErrorMsg(err?.message || '更新に失敗しました。')
     } finally {
       setSaving(false)
     }
   }
 
-  const handleSavePasscode = async (e) => {
+  const handleUpdatePasscode = async (e) => {
     e.preventDefault()
     if (saving) return
     setErrorMsg('')
-    const code = passcodeInput.trim()
+    const code = newPasscodeInput.trim()
     if (!/^\d{4,6}$/.test(code)) {
       setErrorMsg('合言葉は4〜6桁の数字で入力してください。')
       return
@@ -101,14 +130,14 @@ export function FamilySharePanel() {
     setSaving(true)
     try {
       await saveShareSettings({
-        shareEnabled: shareSettings.shareEnabled || true,
+        shareEnabled: true,
         sharedScopes: localScopes,
         passcode: code
       })
-      setPasscodeInput('')
-      toast('合言葉を設定し、家族ルームを有効にしました')
+      setNewPasscodeInput('')
+      toast('合言葉を更新しました')
     } catch (err) {
-      setErrorMsg(err?.message || '合言葉の保存に失敗しました。')
+      setErrorMsg(err?.message || '合言葉の更新に失敗しました。')
     } finally {
       setSaving(false)
     }
@@ -121,7 +150,7 @@ export function FamilySharePanel() {
     try {
       await saveShareSettings({ regenerateCode: true })
       setShowRegenConfirm(false)
-      toast('新しい招待リンクを発行しました（以前のリンクは無効になりました）')
+      toast('新しい招待リンクを発行しました')
     } catch (err) {
       setErrorMsg(err?.message || '招待リンクの再発行に失敗しました。')
     } finally {
@@ -134,162 +163,233 @@ export function FamilySharePanel() {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(inviteUrl)
-        toast('家族ルームの招待リンクをコピーしました')
+        toast('招待リンクをコピーしました')
       } else {
-        toast('お使いのブラウザでは自動コピーに対応していません。QR・詳細ボタンからご確認ください')
+        toast('QRコードボタンからリンクをご確認ください')
       }
     } catch {
-      toast('コピーに失敗しました。QR・詳細ボタンからご確認ください')
+      toast('QRコードボタンからリンクをご確認ください')
     }
   }
 
   return (
     <div>
-      {/* 公開ステータスとON/OFF */}
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
-          <h3 className="card-title" style={{ fontSize: '1.04rem' }}>家族ルームの公開状態</h3>
-          <span className={`st ${shareSettings.shareEnabled ? 's-done' : 's-notyet'}`}>
-            <span className="mk" aria-hidden="true">{shareSettings.shareEnabled ? '✓' : '○'}</span>
-            {shareSettings.shareEnabled ? '公開中' : '非公開（停止中）'}
-          </span>
+      {/* 2ステップ表示バー */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '.5rem',
+          marginBottom: '.9rem'
+        }}
+        aria-label="家族共有の2ステップ"
+      >
+        <div
+          style={{
+            padding: '.55rem .7rem',
+            borderRadius: 'var(--radius-s)',
+            border: !isSharingActive ? '2px solid var(--brand)' : '1px solid var(--line)',
+            background: !isSharingActive ? 'var(--brand-tint)' : 'var(--surface-2)',
+            fontWeight: 800,
+            fontSize: '.86rem',
+            color: !isSharingActive ? 'var(--brand-deep)' : 'var(--muted)',
+            textAlign: 'center'
+          }}
+        >
+          {isSharingActive ? '✓ ' : ''}1. 合言葉を決める
         </div>
-
-        <p className="card-sub">
-          招待リンクと合言葉を知っているご家族だけが、下で選んだ項目を閲覧したり相談カードを送ったりできます（ノート本体の書き換えはできません）。
-        </p>
-
-        <div className="btn-row" style={{ marginTop: '.85rem' }}>
-          {shareSettings.shareEnabled ? (
-            <button
-              type="button"
-              className="btn btn-ghost btn-block"
-              disabled={saving}
-              onClick={() => handleToggleShare(false)}
-            >
-              家族ルームを一時停止（非公開）にする
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-block"
-              disabled={saving}
-              onClick={() => handleToggleShare(true)}
-            >
-              家族ルームを公開する
-            </button>
-          )}
+        <div
+          style={{
+            padding: '.55rem .7rem',
+            borderRadius: 'var(--radius-s)',
+            border: isSharingActive ? '2px solid var(--brand)' : '1px solid var(--line)',
+            background: isSharingActive ? 'var(--brand-tint)' : 'var(--surface-2)',
+            fontWeight: 800,
+            fontSize: '.86rem',
+            color: isSharingActive ? 'var(--brand-deep)' : 'var(--muted)',
+            textAlign: 'center'
+          }}
+        >
+          2. 家族に送る
         </div>
+      </div>
 
-        {/* 合言葉の設定 */}
-        <form onSubmit={handleSavePasscode} style={{ marginTop: '.95rem', paddingTop: '.85rem', borderTop: '1px solid var(--line)' }}>
-          <label htmlFor="share-passcode-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
-            {shareSettings.hasPasscode
-              ? '家族ルームの合言葉を変更する（設定済み）'
-              : '家族ルームの合言葉を設定する（4〜6桁の数字・必須）'}
-          </label>
-          <div style={{ display: 'flex', gap: '.5rem', marginTop: '.35rem', flexWrap: 'wrap' }}>
+      {/* STEP 1: 合言葉を決める */}
+      {!isSharingActive ? (
+        <section className="card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+            <span className="tag">STEP 1 / 2</span>
+            <h3 className="card-title" style={{ margin: 0, fontSize: '1.08rem' }}>
+              合言葉を決める
+            </h3>
+          </div>
+
+          <form onSubmit={handleStartStep1} style={{ marginTop: '.85rem' }}>
+            <label htmlFor="share-passcode-input" className="card-sub" style={{ fontWeight: 700, display: 'block', marginTop: 0 }}>
+              4〜6桁の数字
+            </label>
             <input
               id="share-passcode-input"
               type="password"
               inputMode="numeric"
               maxLength={6}
               className="input"
-              style={{ flex: '1 1 11rem' }}
+              style={{ marginTop: '.35rem' }}
               value={passcodeInput}
               onChange={(e) => setPasscodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="例：2468（4〜6桁の数字）"
+              placeholder="例：1234"
               autoComplete="off"
             />
+
+            {errorMsg && (
+              <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700, marginTop: '.55rem' }}>
+                {errorMsg}
+              </p>
+            )}
+
             <button
               type="submit"
-              className="btn btn-sub"
+              className="btn btn-primary btn-block"
+              style={{ marginTop: '.9rem', minHeight: '3.2rem', fontWeight: 800 }}
               disabled={saving || !/^\d{4,6}$/.test(passcodeInput.trim())}
             >
-              {shareSettings.hasPasscode ? '合言葉を更新' : '設定して公開'}
+              {saving ? '作成しています…' : '招待リンクを作る'}
             </button>
-          </div>
-        </form>
+          </form>
 
-        {errorMsg && (
-          <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700 }}>
-            {errorMsg}
-          </p>
-        )}
-      </section>
-
-      {/* 招待リンクとQR */}
-      {shareSettings.shareCode && (
-        <section className="card" style={{ marginTop: '1rem' }}>
-          <h3 className="card-title" style={{ fontSize: '1.02rem' }}>ご家族への招待リンク・QR</h3>
-          <p className="card-sub">
-            LINEやメールで下のリンクを送るか、QRコードをご家族のスマホで読み取ってもらってください。
-          </p>
-
-          <div className="url-preview-box" style={{ marginTop: '.65rem' }}>
-            <span className="smallcap">招待コード：{shareSettings.shareCode}</span>
-            <p className="url-preview-text">{inviteUrl}</p>
-          </div>
-
-          <div className="btn-row" style={{ marginTop: '.8rem' }}>
+          {hasOwnerSession && shareSettings.hasPasscode && (
             <button
               type="button"
-              className="btn btn-primary btn-small"
-              onClick={handleCopyInvite}
-            >
-              招待リンクをコピー
-            </button>
-            <button
-              type="button"
-              className="btn btn-sub btn-small"
-              onClick={() => setShowInviteModal(true)}
-            >
-              QRコード・印刷シートを表示
-            </button>
-          </div>
-
-          <div style={{ marginTop: '.65rem', textAlign: 'right' }}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-small"
-              style={{ color: 'var(--rose)' }}
+              className="btn btn-ghost btn-block btn-small"
+              style={{ marginTop: '.6rem' }}
               disabled={saving}
-              onClick={() => setShowRegenConfirm(true)}
+              onClick={handleResumeShare}
             >
-              招待リンクを作り直す（以前のリンクを無効化）
+              前回の合言葉で共有を再開する
             </button>
-          </div>
+          )}
         </section>
-      )}
+      ) : (
+        /* STEP 2: 家族に送る */
+        <>
+          <section className="card" style={{ border: '2px solid var(--brand-tint-2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+                <span className="tag">STEP 2 / 2</span>
+                <h3 className="card-title" style={{ margin: 0, fontSize: '1.08rem' }}>
+                  家族に送る
+                </h3>
+              </div>
+              <span className="st s-done">
+                <span className="mk" aria-hidden="true">✓</span>
+                共有中
+              </span>
+            </div>
 
-      {/* 公開範囲の選択 */}
-      <section className="card" style={{ marginTop: '1rem' }}>
-        <h3 className="card-title" style={{ fontSize: '1.02rem' }}>ご家族に見せる範囲を選ぶ</h3>
-        <p className="card-sub">
-          ONにした項目だけが家族ルームに表示されます。いつでも変更できます。
-        </p>
+            <div className="url-preview-box" style={{ marginTop: '.8rem' }}>
+              <span className="smallcap">招待コード：{shareSettings.shareCode}</span>
+              <p className="url-preview-text">{inviteUrl}</p>
+            </div>
 
-        <div className="scope-list" style={{ marginTop: '.75rem' }}>
-          {SCOPE_OPTIONS.map((opt) => {
-            const checked = Boolean(localScopes[opt.key])
-            return (
-              <label key={opt.key} className={`scope-item ${checked ? 'on' : ''}`}>
-                <div className="scope-text">
-                  <strong>{opt.label}</strong>
-                  <span>{opt.desc}</span>
+            <div style={{ marginTop: '.85rem', display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                style={{ minHeight: '3.15rem', fontWeight: 800 }}
+                onClick={handleCopyInvite}
+              >
+                招待リンクをコピー
+              </button>
+              <button
+                type="button"
+                className="btn btn-sub btn-block"
+                onClick={() => setShowInviteModal(true)}
+              >
+                QRコードを表示
+              </button>
+            </div>
+
+            {errorMsg && (
+              <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700, marginTop: '.55rem' }}>
+                {errorMsg}
+              </p>
+            )}
+          </section>
+
+          {/* くわしい設定（折りたたみ） */}
+          <details className="acc" style={{ marginTop: '1rem' }}>
+            <summary>くわしい設定（見せる範囲・合言葉変更・停止）</summary>
+            <div className="acc-body">
+              <div className="scope-list">
+                {SCOPE_OPTIONS.map((opt) => {
+                  const checked = Boolean(localScopes[opt.key])
+                  return (
+                    <label key={opt.key} className={`scope-item ${checked ? 'on' : ''}`}>
+                      <div className="scope-text">
+                        <strong>{opt.label}</strong>
+                      </div>
+                      <input
+                        type="checkbox"
+                        className="scope-checkbox"
+                        checked={checked}
+                        disabled={saving}
+                        onChange={() => handleToggleScope(opt.key)}
+                      />
+                    </label>
+                  )
+                })}
+              </div>
+
+              <form onSubmit={handleUpdatePasscode} style={{ marginTop: '1rem', paddingTop: '.85rem', borderTop: '1px solid var(--line)' }}>
+                <label htmlFor="share-new-passcode" className="card-sub" style={{ fontWeight: 700, display: 'block', marginTop: 0 }}>
+                  合言葉を変更（4〜6桁の数字）
+                </label>
+                <div style={{ display: 'flex', gap: '.5rem', marginTop: '.35rem', flexWrap: 'wrap' }}>
+                  <input
+                    id="share-new-passcode"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className="input"
+                    style={{ flex: '1 1 10rem' }}
+                    value={newPasscodeInput}
+                    onChange={(e) => setNewPasscodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="新しい数字"
+                    autoComplete="off"
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-sub btn-small"
+                    disabled={saving || !/^\d{4,6}$/.test(newPasscodeInput.trim())}
+                  >
+                    変更する
+                  </button>
                 </div>
-                <input
-                  type="checkbox"
-                  className="scope-checkbox"
-                  checked={checked}
+              </form>
+
+              <div style={{ marginTop: '1rem', paddingTop: '.85rem', borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-block btn-small"
                   disabled={saving}
-                  onChange={() => handleToggleScope(opt.key)}
-                />
-              </label>
-            )
-          })}
-        </div>
-      </section>
+                  onClick={handlePauseShare}
+                >
+                  共有を一時停止する
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-block btn-small"
+                  style={{ color: 'var(--rose)' }}
+                  disabled={saving}
+                  onClick={() => setShowRegenConfirm(true)}
+                >
+                  招待リンクを作り直す
+                </button>
+              </div>
+            </div>
+          </details>
+        </>
+      )}
 
       <RecoveryCardModal
         isOpen={showInviteModal}
@@ -304,7 +404,7 @@ export function FamilySharePanel() {
         isOpen={showRegenConfirm}
         onClose={() => setShowRegenConfirm(false)}
         title="招待リンクを作り直しますか？"
-        description="新しい招待リンクを発行すると、これまでに共有した古いリンクや入室済みのご家族の接続はすぐに無効になります。"
+        description="新しい招待リンクを発行すると、以前のリンクは無効になります。"
       >
         <div className="btn-row" style={{ marginTop: '1.1rem' }}>
           <button

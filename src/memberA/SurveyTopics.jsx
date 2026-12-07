@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
-import { QUIZ_FLOW_RANGE } from '../memberC/rules'
 import { Icon } from '../shared/components/SvgIcons'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 
@@ -39,7 +38,7 @@ export default function SurveyTopics() {
       {/* シンプルな導入 */}
       <div className="plain-head">
         <p className="plain-lead" style={{ marginTop: 0 }}>
-          お答えに合わせて質問が変わり、いま必要な準備がわかります（{QUIZ_FLOW_RANGE.min}〜{QUIZ_FLOW_RANGE.max}問・約3〜5分）。
+          簡単な質問に答えると、いま必要な準備がわかります。
         </p>
       </div>
 
@@ -59,7 +58,7 @@ export default function SurveyTopics() {
               回答完了
             </span>
             <span style={{ fontSize: '.94rem', fontWeight: 800, color: 'var(--ink)' }}>
-              全{quizStatus.totalCount}問のお答えが終わっています
+              アンケートのお答えが終わっています
             </span>
           </div>
           <p style={{ fontSize: '.88rem', color: 'var(--muted)', marginTop: '.45rem', lineHeight: 1.55 }}>
@@ -107,7 +106,7 @@ export default function SurveyTopics() {
               回答途中
             </span>
             <span style={{ fontSize: '.94rem', fontWeight: 800, color: 'var(--ink)' }}>
-              {quizStatus.answeredCount} / {quizStatus.totalCount} 問まで保存されています
+              途中まで一時保存されています
             </span>
           </div>
           <p style={{ fontSize: '.88rem', color: 'var(--body)', marginTop: '.45rem', lineHeight: 1.55 }}>
@@ -120,7 +119,7 @@ export default function SurveyTopics() {
               className="btn btn-primary btn-block"
               onClick={handleStartOrResume}
             >
-              続きから答える（残り{quizStatus.remainingCount}問）
+              続きから答える
             </button>
           </div>
           <div className="btn-row" style={{ marginTop: '.6rem' }}>
@@ -153,7 +152,7 @@ export default function SurveyTopics() {
             }}
             onClick={handleStartOrResume}
           >
-            アンケートを始める（約3〜5分）
+            アンケートを始める
           </button>
 
           <p style={{ textAlign: 'center', fontSize: '.84rem', color: 'var(--muted)', marginTop: '.65rem' }}>
@@ -189,10 +188,10 @@ export default function SurveyTopics() {
             </span>
             <div>
               <strong style={{ fontSize: '.94rem', color: 'var(--ink)' }}>
-                暮らしに合わせた質問（{QUIZ_FLOW_RANGE.min}〜{QUIZ_FLOW_RANGE.max}問）
+                サクッと答えられる質問
               </strong>
               <p style={{ fontSize: '.86rem', color: 'var(--muted)', marginTop: '.12rem', lineHeight: 1.55 }}>
-                住まいやペット、スマホなどの状況に合わせて、関係のある詳しい質問だけが出ます。
+                今の暮らしに合わせて選ぶだけで、優先して進める準備がわかります。
               </p>
             </div>
           </div>
@@ -217,7 +216,7 @@ export default function SurveyTopics() {
             <div>
               <strong style={{ fontSize: '.94rem', color: 'var(--ink)' }}>選んで確認してから進めるので安心</strong>
               <p style={{ fontSize: '.86rem', color: 'var(--muted)', marginTop: '.12rem', lineHeight: 1.55 }}>
-                答えを選んだあと、「次の質問へ進む」ボタンを押して進みます。途中でお休みして続きから答えることもできます。
+                答えを選んだあと、「次の質問へ進む」ボタンを押して進みます。途中で一時保存して、あとから続きを答えることもできます。
               </p>
             </div>
           </div>

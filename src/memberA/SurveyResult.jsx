@@ -8,10 +8,9 @@ import { Icon } from '../shared/components/SvgIcons'
 import { ConsultationLinks } from '../shared/components/ConsultationLinks'
 
 export default function SurveyResult() {
-  const { state, getQuizStatus, setItemPriority } = useApp()
+  const { state, setItemPriority } = useApp()
   const [showAllNewly, setShowAllNewly] = useState(false)
 
-  const quizStatus = getQuizStatus()
   const analysis = resolveLatestAnalysis(state)
 
   if (!analysis) {
@@ -69,59 +68,86 @@ export default function SurveyResult() {
           </div>
           <div className="n-body">
             <h2 className="n-title">
-              途中の答えによる仮の結果（{quizStatus.answeredCount} / {quizStatus.totalCount} 問）
+              途中の答えによる仮の結果
             </h2>
             <p className="n-sub">
               まだ最後まで終わっていません。残りの質問に答えると、より合った案内になります。
             </p>
             <div style={{ marginTop: '.65rem' }}>
               <Link to="/survey/q" className="btn btn-amber btn-small">
-                続きから答える（残り{quizStatus.remainingCount}問）
+                続きから答える
               </Link>
             </div>
           </div>
         </div>
       ) : (
-        <div className="notice notice-teal">
-          <div className="n-ic">
-            <Icon name="check" stroke />
+        <section className="card" style={{ border: '2px solid var(--brand-tint-2)', background: 'var(--surface-2)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
+            <span className="st s-done">
+              <span className="mk" aria-hidden="true">✓</span>
+              回答完了
+            </span>
+            <h2 className="card-title" style={{ margin: 0, fontSize: '1.08rem' }}>
+              これからやること（3ステップ）
+            </h2>
           </div>
-          <div className="n-body">
-            <h2 className="n-title">アンケートの結果</h2>
-            <p className="n-sub">
-              お答えいただいた内容をもとに、いまの確認状況と次に取り組める項目をまとめました。
-            </p>
-          </div>
-        </div>
+          <ol className="stepnum" style={{ marginTop: '.65rem' }}>
+            <li>
+              <strong>下の「まず取り組む1つ」を開く</strong>（チェックリストに沿って1つだけ進めます）
+            </li>
+            <li>
+              <strong>自分のペースで準備を増やす</strong>（ホーム画面からいつでも続きを開けます）
+            </li>
+            <li>
+              <strong>伝えたいときに「家族共有」を使う</strong>（必要な項目だけご家族と共有できます）
+            </li>
+          </ol>
+        </section>
       )}
 
       {/* 最初におすすめする次の一歩（全項目完了時はお祝い表示） */}
       {topPick && topPick.item ? (
         <section className="hero" style={{ marginTop: '1rem' }}>
           <div className="h-eyebrow">
-            <Icon name="star" style={{ width: '1rem', height: '1rem' }} /> まず取り組みたいこと
+            <Icon name="star" style={{ width: '1rem', height: '1rem' }} /> まず取り組む1つ
           </div>
           <h3 className="h-title">{topPick.item.title}</h3>
           <p className="card-sub">{topPick.item.desc}</p>
           <div className="h-reason">
             <strong>理由：</strong> {topPick.reason}
           </div>
+          {topPick.item.steps?.[0] && (
+            <div
+              style={{
+                marginTop: '.65rem',
+                padding: '.6rem .75rem',
+                borderRadius: 'var(--radius-s)',
+                background: 'var(--brand-tint)',
+                color: 'var(--brand-deep)',
+                fontSize: '.9rem',
+                fontWeight: 700
+              }}
+            >
+              最初の一歩：{topPick.item.steps[0]}
+            </div>
+          )}
 
-          <div className="btn-row" style={{ marginTop: '1rem' }}>
+          <div className="btn-row" style={{ marginTop: '1rem', flexDirection: 'column', gap: '.55rem' }}>
             <Link
               to={`/items/detail?id=${topPick.item.id}`}
-              className="btn btn-primary"
-              style={{ flex: 1 }}
-            >
-              進め方を見る
-            </Link>
-            <button
-              type="button"
-              className="btn btn-ghost"
+              className="btn btn-primary btn-block"
+              style={{ minHeight: '3.2rem', fontSize: '1.02rem', fontWeight: 800 }}
               onClick={() => handleSetPriority(topPick.item.id)}
             >
-              ホームの「次にすること」に設定
-            </button>
+              「{topPick.item.title}」を今すぐ始める
+            </Link>
+            <Link
+              to="/"
+              className="btn btn-ghost btn-block btn-small"
+              onClick={() => handleSetPriority(topPick.item.id)}
+            >
+              ホーム画面へ進む
+            </Link>
           </div>
         </section>
       ) : (
@@ -301,14 +327,14 @@ export default function SurveyResult() {
       </details>
 
       {/* アクションボタン */}
-      <div className="btn-row" style={{ marginTop: '1.3rem' }}>
+      <div style={{ marginTop: '1.3rem', display: 'flex', flexDirection: 'column', gap: '.6rem' }}>
         <Link to="/items" className="btn btn-primary btn-block">
-          準備項目の一覧へ進む
+          準備項目の一覧を見る
         </Link>
-      </div>
-
-      <div style={{ textAlign: 'center', marginTop: '.7rem' }}>
-        <Link to="/" className="btn btn-ghost btn-small">
+        <Link to="/family?tab=share" className="btn btn-sub btn-block">
+          家族と共有する（2ステップ）
+        </Link>
+        <Link to="/" className="btn btn-ghost btn-block btn-small">
           ホームにもどる
         </Link>
       </div>

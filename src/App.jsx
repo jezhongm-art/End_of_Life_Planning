@@ -60,10 +60,10 @@ export default function App() {
   } = useApp()
 
   const isFamilyRoom = location.pathname === '/family-room'
-  const isInitialGuide = location.pathname === '/guide' && (!state.seenGuide || !hasOwnerSession)
+  const isInitialGuide = location.pathname === '/guide' && !state.seenGuide
   const title = getHeaderTitle(location.pathname)
 
-  if (!isFamilyRoom && !hasOwnerSession && location.pathname !== '/guide') {
+  if (!isFamilyRoom && !state.seenGuide && location.pathname !== '/guide') {
     return <Navigate to="/guide" replace />
   }
 

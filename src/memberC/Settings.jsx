@@ -95,6 +95,9 @@ export default function Settings() {
   const {
     state,
     ownerSession,
+    hasOwnerSession,
+    createCloudAccount,
+    recoverCloudAccount,
     updateCloudPin,
     disconnectLocalDevice,
     apiKey,
@@ -121,6 +124,14 @@ export default function Settings() {
   const [newPinInput, setNewPinInput] = useState('')
   const [changingPin, setChangingPin] = useState(false)
   const [pinError, setPinError] = useState('')
+
+  const [cloudSetupMode, setCloudSetupMode] = useState('create')
+  const [setupPinInput, setSetupPinInput] = useState('')
+  const [recoverCodeInput, setRecoverCodeInput] = useState('')
+  const [recoverPinInput, setRecoverPinInput] = useState('')
+  const [cloudActionBusy, setCloudActionBusy] = useState(false)
+  const [cloudActionError, setCloudActionError] = useState('')
+  const [createdRecoveryCode, setCreatedRecoveryCode] = useState('')
 
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false)
   const [showResetConfirm, setShowResetConfirm] = useState(false)
@@ -149,6 +160,59 @@ export default function Settings() {
   const handleSaveName = (e) => {
     e.preventDefault()
     updateSettings({ name: nameInput.trim() }, 'お名前を保存しました')
+  }
+
+  const handleCreateBackup = async (e) => {
+    e.preventDefault()
+    if (cloudActionBusy) return
+    setCloudActionError('')
+    const pin = setupPinInput.trim()
+    if (!/^\d{4,6}$/.test(pin)) {
+      setCloudActionError('暗証番号は4〜6桁の数字で入力してください。')
+      return
+    }
+    setCloudActionBusy(true)
+    try {
+      const res = await createCloudAccount({
+        pin,
+        name: state.name,
+        textSize: state.textSize || '2',
+        importLocalData: true
+      })
+      setSetupPinInput('')
+      setCreatedRecoveryCode(res.recoveryCode)
+      setShowRecoveryModal(true)
+    } catch (err) {
+      setCloudActionError(err?.message || '引き継ぎ設定の作成に失敗しました。')
+    } finally {
+      setCloudActionBusy(false)
+    }
+  }
+
+  const handleRecoverBackup = async (e) => {
+    e.preventDefault()
+    if (cloudActionBusy) return
+    setCloudActionError('')
+    const code = recoverCodeInput.trim()
+    const pin = recoverPinInput.trim()
+    if (!code) {
+      setCloudActionError('控えID（8文字）を入力してください。')
+      return
+    }
+    if (!/^\d{4,6}$/.test(pin)) {
+      setCloudActionError('暗証番号は4〜6桁の数字で入力してください。')
+      return
+    }
+    setCloudActionBusy(true)
+    try {
+      await recoverCloudAccount({ recoveryCode: code, pin })
+      setRecoverCodeInput('')
+      setRecoverPinInput('')
+    } catch (err) {
+      setCloudActionError(err?.message || 'ノートの読み込みに失敗しました。')
+    } finally {
+      setCloudActionBusy(false)
+    }
   }
 
   const handleChangePin = async (e) => {
@@ -239,90 +303,206 @@ export default function Settings() {
   return (
     <div className="screen-anim">
       {/* 引き継ぎ用の控え */}
-      <section className="card">
-        <h3 className="card-title" style={{ fontSize: '1.04rem' }}>引き継ぎ用の控え（機種変更のとき）</h3>
+      {hasOwnerSession ? (
+        <section className="card">
+          <h3 className="card-title" style={{ fontSize: '1.04rem' }}>引き継ぎ用の控え（機種変更のとき）</h3>
 
-        <p className="card-sub">
-          あなたの控えID：<strong>{ownerSession?.recoveryCode || '---'}</strong>
-        </p>
+          <p className="card-sub">
+            あなたの控えID：<strong>{ownerSession?.recoveryCode || '---'}</strong>
+          </p>
 
-        <div style={{ marginTop: '.75rem' }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-block"
-            onClick={() => setShowRecoveryModal(true)}
-          >
-            控えカード・QRを表示／印刷
-          </button>
-        </div>
+          <div style={{ marginTop: '.75rem' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              onClick={() => setShowRecoveryModal(true)}
+            >
+              控えカード・QRを表示／印刷
+            </button>
+          </div>
 
-        <details className="acc" style={{ marginTop: '.9rem' }}>
-          <summary>暗証番号の変更・別ノートへの切り替え</summary>
-          <div className="acc-body">
-            <form onSubmit={handleChangePin}>
-              <div>
-                <label htmlFor="pin-current-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
-                  現在の暗証番号（4〜6桁）
-                </label>
-                <input
-                  id="pin-current-input"
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  className="input"
-                  style={{ marginTop: '.25rem' }}
-                  value={currentPinInput}
-                  onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="現在の数字"
-                />
+          <details className="acc" style={{ marginTop: '.9rem' }}>
+            <summary>暗証番号の変更・別ノートへの切り替え</summary>
+            <div className="acc-body">
+              <form onSubmit={handleChangePin}>
+                <div>
+                  <label htmlFor="pin-current-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                    現在の暗証番号（4〜6桁）
+                  </label>
+                  <input
+                    id="pin-current-input"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className="input"
+                    style={{ marginTop: '.25rem' }}
+                    value={currentPinInput}
+                    onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="現在の数字"
+                  />
+                </div>
+                <div style={{ marginTop: '.65rem' }}>
+                  <label htmlFor="pin-new-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                    新しい暗証番号（4〜6桁）
+                  </label>
+                  <input
+                    id="pin-new-input"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className="input"
+                    style={{ marginTop: '.25rem' }}
+                    value={newPinInput}
+                    onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="新しい4〜6桁の数字"
+                  />
+                </div>
+                {pinError && (
+                  <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700 }}>
+                    {pinError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block btn-small"
+                  style={{ marginTop: '.75rem' }}
+                  disabled={changingPin}
+                >
+                  {changingPin ? '変更しています…' : '暗証番号を変更する'}
+                </button>
+              </form>
+
+              <div style={{ marginTop: '1rem', paddingTop: '.85rem', borderTop: '1px solid var(--line)' }}>
+                <p className="note" style={{ marginTop: 0 }}>
+                  記録した内容は残したまま、この端末での利用を終えて別の控えIDで入り直せます。
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-block btn-small"
+                  style={{ marginTop: '.5rem' }}
+                  onClick={() => setShowDisconnectConfirm(true)}
+                >
+                  この端末での利用を終える（記録は残ります）
+                </button>
               </div>
-              <div style={{ marginTop: '.65rem' }}>
-                <label htmlFor="pin-new-input" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
-                  新しい暗証番号（4〜6桁）
-                </label>
-                <input
-                  id="pin-new-input"
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  className="input"
-                  style={{ marginTop: '.25rem' }}
-                  value={newPinInput}
-                  onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="新しい4〜6桁の数字"
-                />
-              </div>
-              {pinError && (
-                <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700 }}>
-                  {pinError}
+            </div>
+          </details>
+        </section>
+      ) : (
+        <section className="card">
+          <h3 className="card-title" style={{ fontSize: '1.04rem' }}>データの引き継ぎ・バックアップ（任意）</h3>
+          <p className="card-sub">
+            いまはこの端末に自動保存されています。機種変更や家族共有を使うときに引き継ぎ設定を作成できます。
+          </p>
+
+          <div className="segtabs" style={{ marginTop: '.75rem' }} role="tablist" aria-label="引き継ぎメニュー">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={cloudSetupMode === 'create'}
+              className={`segtab ${cloudSetupMode === 'create' ? 'on' : ''}`}
+              onClick={() => {
+                setCloudSetupMode('create')
+                setCloudActionError('')
+              }}
+            >
+              新しく作る
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={cloudSetupMode === 'recover'}
+              className={`segtab ${cloudSetupMode === 'recover' ? 'on' : ''}`}
+              onClick={() => {
+                setCloudSetupMode('recover')
+                setCloudActionError('')
+              }}
+            >
+              控えIDで開く
+            </button>
+          </div>
+
+          {cloudSetupMode === 'create' ? (
+            <form onSubmit={handleCreateBackup} style={{ marginTop: '.75rem' }}>
+              <label htmlFor="settings-setup-pin" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                暗証番号（4〜6桁の数字）
+              </label>
+              <input
+                id="settings-setup-pin"
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                className="input"
+                style={{ marginTop: '.3rem' }}
+                value={setupPinInput}
+                onChange={(e) => setSetupPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="例：1234"
+                autoComplete="new-password"
+              />
+              {cloudActionError && (
+                <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700, marginTop: '.55rem' }}>
+                  {cloudActionError}
                 </p>
               )}
               <button
                 type="submit"
-                className="btn btn-primary btn-block btn-small"
-                style={{ marginTop: '.75rem' }}
-                disabled={changingPin}
+                className="btn btn-primary btn-block"
+                style={{ marginTop: '.8rem' }}
+                disabled={cloudActionBusy || !/^\d{4,6}$/.test(setupPinInput.trim())}
               >
-                {changingPin ? '変更しています…' : '暗証番号を変更する'}
+                {cloudActionBusy ? '作成しています…' : '引き継ぎ設定を作る'}
               </button>
             </form>
-
-            <div style={{ marginTop: '1rem', paddingTop: '.85rem', borderTop: '1px solid var(--line)' }}>
-              <p className="note" style={{ marginTop: 0 }}>
-                記録した内容は残したまま、この端末での利用を終えて別の控えIDで入り直せます。
-              </p>
+          ) : (
+            <form onSubmit={handleRecoverBackup} style={{ marginTop: '.75rem' }}>
+              <div>
+                <label htmlFor="settings-recover-code" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                  控えID（英数字8文字）
+                </label>
+                <input
+                  id="settings-recover-code"
+                  type="text"
+                  className="input"
+                  style={{ marginTop: '.3rem', textTransform: 'uppercase' }}
+                  value={recoverCodeInput}
+                  onChange={(e) => setRecoverCodeInput(e.target.value.trim().toUpperCase())}
+                  placeholder="例：ABC12345"
+                  maxLength={12}
+                />
+              </div>
+              <div style={{ marginTop: '.65rem' }}>
+                <label htmlFor="settings-recover-pin" className="card-sub" style={{ fontWeight: 700, display: 'block' }}>
+                  暗証番号（4〜6桁の数字）
+                </label>
+                <input
+                  id="settings-recover-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  className="input"
+                  style={{ marginTop: '.3rem' }}
+                  value={recoverPinInput}
+                  onChange={(e) => setRecoverPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="登録した暗証番号"
+                />
+              </div>
+              {cloudActionError && (
+                <p role="alert" className="note" style={{ color: 'var(--rose)', fontWeight: 700, marginTop: '.55rem' }}>
+                  {cloudActionError}
+                </p>
+              )}
               <button
-                type="button"
-                className="btn btn-ghost btn-block btn-small"
-                style={{ marginTop: '.5rem' }}
-                onClick={() => setShowDisconnectConfirm(true)}
+                type="submit"
+                className="btn btn-primary btn-block"
+                style={{ marginTop: '.8rem' }}
+                disabled={cloudActionBusy}
               >
-                この端末での利用を終える（記録は残ります）
+                {cloudActionBusy ? '読み込んでいます…' : 'ノートの続きを開く'}
               </button>
-            </div>
-          </div>
-        </details>
-      </section>
+            </form>
+          )}
+        </section>
+      )}
 
       {/* お名前設定 */}
       <section className="card" style={{ marginTop: '1rem' }}>
@@ -526,9 +706,12 @@ export default function Settings() {
 
       <RecoveryCardModal
         isOpen={showRecoveryModal}
-        onClose={() => setShowRecoveryModal(false)}
+        onClose={() => {
+          setShowRecoveryModal(false)
+          setCreatedRecoveryCode('')
+        }}
         mode="recovery"
-        code={ownerSession?.recoveryCode || ''}
+        code={createdRecoveryCode || ownerSession?.recoveryCode || ''}
         ownerName={state.name}
         onToast={toast}
       />

@@ -190,7 +190,7 @@ export default function SurveyQuestions() {
   }
 
   const handlePauseAndSave = () => {
-    saveQuizProgress(answers, '途中まで保存しました。「続きから答える」で再開できます')
+    saveQuizProgress(answers, '一時保存しました。あとから続きを答えられます')
     navigate('/survey')
   }
 
@@ -200,12 +200,8 @@ export default function SurveyQuestions() {
 
   return (
     <div className="screen-anim">
-      {/* 上部進捗バー（分岐で割合が下がらない計算） */}
-      <QuizProgressBar
-        current={curIdx + 1}
-        total={flow.length}
-        pct={progressInfo.pct}
-      />
+      {/* 上部進捗ゲージのみ */}
+      <QuizProgressBar pct={progressInfo.pct} />
 
       {/* 質問カード */}
       <section className="card survey-card">
@@ -287,10 +283,6 @@ export default function SurveyQuestions() {
                 : '次の質問へ進む'}
           </button>
         </div>
-
-        <p className="note" style={{ marginTop: '.55rem', fontSize: '.8rem', textAlign: 'center' }}>
-          ※ お答えに合わせて質問数が変わります
-        </p>
       </section>
 
       {/* サブ操作ボタン */}
@@ -308,7 +300,7 @@ export default function SurveyQuestions() {
           className="btn btn-sub"
           onClick={handlePauseAndSave}
         >
-          途中保存して休む
+          一時保存する
         </button>
       </div>
 
@@ -319,7 +311,7 @@ export default function SurveyQuestions() {
             className="btn btn-ghost btn-small"
             onClick={handlePreviewPartial}
           >
-            ここまでの答えで仮の結果を見る（{progressInfo.answeredCount}問回答済み）
+            ここまでの答えで仮の結果を見る
           </button>
         </div>
       )}

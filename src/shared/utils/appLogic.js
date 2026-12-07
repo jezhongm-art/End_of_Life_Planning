@@ -135,23 +135,11 @@ export function sampleState() {
     q_contacts_1: 'organized',
     q_medical_1: 'shared',
     q_money_1: 'not_shared',
-    q_money_2: 'listed',
-    q_house_type: 'own_home',
-    q_house_own: 'ambiguous',
-    q_insurance_1: 'unclear',
-    q_insurance_2: 'place_unknown',
+    q_house_1: 'house_only',
     q_digital_1: 'using',
-    q_digital_2: 'not_noted',
-    q_will_1: 'undecided',
-    q_will_2: 'does_not_know',
-    q_family_1: 'summarized',
-    q_family_2: 'rarely',
-    q_family_3: 'undecided',
     q_grave_1: 'has_wish_untalked',
-    q_grave_2: 'not_written',
     q_belongings_1: 'not_started',
-    q_belongings_2: 'not_noted',
-    q_pet_1: 'none'
+    q_family_2: 'rarely'
   }
   s.quizDone = true
   s.quizPreview = false

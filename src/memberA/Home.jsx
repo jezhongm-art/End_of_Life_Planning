@@ -44,7 +44,7 @@ export default function Home() {
             </div>
             <div className="n-body">
               <p className="n-title">
-                アンケートの続きがあります（{quizStatus.answeredCount} / {quizStatus.totalCount} 問）
+                アンケートの続きがあります
               </p>
               <p className="n-sub">
                 前回の続きからすぐ再開できます。
@@ -62,7 +62,7 @@ export default function Home() {
               <Icon name="post" />
             </div>
             <div className="n-body">
-              <p className="n-title">はじめの質問（約3〜5分）</p>
+              <p className="n-title">はじめの質問</p>
               <p className="n-sub">
                 簡単な質問に答えると、いま優先したい準備がわかります。
               </p>

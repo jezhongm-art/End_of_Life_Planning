@@ -21,6 +21,7 @@ import {
   saveStoredApiKey
 } from '../utils/geminiClient'
 import {
+  changeCloudPin,
   clearOwnerSession,
   createConsultCard,
   deleteCloudNotebook,
@@ -619,6 +620,29 @@ export function AppProvider({ children }) {
     return res.shareSettings
   }
 
+  const startFamilyShare = async ({ passcode, sharedScopes }) => {
+    let createdAccount = false
+    if (!ownerSessionRef.current?.token) {
+      await createCloudAccount({
+        pin: passcode,
+        name: latestStateRef.current.name,
+        textSize: latestStateRef.current.textSize || '2',
+        importLocalData: true
+      })
+      createdAccount = true
+    }
+    const updated = await saveShareSettings({
+      shareEnabled: true,
+      passcode,
+      sharedScopes: sharedScopes || shareSettings.sharedScopes
+    })
+    return {
+      shareSettings: updated,
+      recoveryCode: ownerSessionRef.current?.recoveryCode || null,
+      createdAccount
+    }
+  }
+
   const refreshConsultCards = async () => {
     return loadFromCloud({ silent: true })
   }
@@ -1080,6 +1104,7 @@ export function AppProvider({ children }) {
     disconnectLocalDevice,
     updateCloudPin,
     saveShareSettings,
+    startFamilyShare,
     refreshConsultCards,
     sendConsultCard,
     replyToConsultCard,

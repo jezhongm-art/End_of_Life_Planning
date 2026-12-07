@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
+import React, { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
 import { TALK_TOPICS } from '../shared/wishes'
 import { Icon } from '../shared/components/SvgIcons'
@@ -35,8 +35,10 @@ function formatDateTime(iso) {
 }
 
 export default function FamilyTalk() {
+  const [searchParams] = useSearchParams()
   const {
     state,
+    hasOwnerSession,
     apiKey,
     hasApiKey,
     useServerProxy,
@@ -53,7 +55,19 @@ export default function FamilyTalk() {
     toast
   } = useApp()
 
-  const [activeTab, setActiveTab] = useState('cards') // cards | share | write
+  const tabParam = searchParams.get('tab')
+  const [activeTab, setActiveTab] = useState(() => {
+    if (tabParam === 'cards' || tabParam === 'share' || tabParam === 'write') {
+      return tabParam
+    }
+    return hasOwnerSession && shareSettings.shareEnabled ? 'cards' : 'share'
+  })
+
+  useEffect(() => {
+    if (tabParam === 'cards' || tabParam === 'share' || tabParam === 'write') {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
 
   // 相談カード作成用 state
   const [topicIdx, setTopicIdx] = useState(0)
@@ -338,17 +352,14 @@ export default function FamilyTalk() {
       {/* タブ1：双方向・相談カード */}
       {activeTab === 'cards' && (
         <div role="tabpanel" aria-labelledby="family-tab-cards">
-          {!shareSettings.shareEnabled && (
+          {(!hasOwnerSession || !shareSettings.shareEnabled) && (
             <div className="notice notice-amber" style={{ marginBottom: '1rem' }}>
               <div className="n-ic">
                 <Icon name="people" />
               </div>
               <div className="n-body">
                 <p className="n-title" style={{ fontSize: '.96rem' }}>
-                  まだ家族ルームが公開されていません
-                </p>
-                <p className="n-sub" style={{ color: 'var(--ink)' }}>
-                  相談カードを送り合うには、「家族ルーム共有」タブから合言葉を設定して公開してください。
+                  相談カードを送るには家族共有を開始してください
                 </p>
                 <div style={{ marginTop: '.55rem' }}>
                   <button
@@ -356,7 +367,7 @@ export default function FamilyTalk() {
                     className="btn btn-amber btn-small"
                     onClick={() => switchTab('share')}
                   >
-                    家族ルーム共有を設定する
+                    2ステップで家族共有を始める
                   </button>
                 </div>
               </div>
@@ -489,7 +500,7 @@ export default function FamilyTalk() {
                 type="submit"
                 className="btn btn-primary btn-block"
                 style={{ marginTop: '.9rem' }}
-                disabled={sendingCard || !cardTitle.trim() || !cardBody.trim()}
+                disabled={!hasOwnerSession || sendingCard || !cardTitle.trim() || !cardBody.trim()}
               >
                 {sendingCard ? '送信しています…' : '家族ルームへ相談カードを送る'}
               </button>

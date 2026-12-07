@@ -1,11 +1,11 @@
 import { ITEMS } from '../memberB/items.js'
 import { BASE_QUIZ_SEQUENCE, QUIZ_NODES } from './questions.js'
 
-export const RULES_VERSION = '2026-11-27-v3'
+export const RULES_VERSION = '2026-12-07-v4'
 
 export const QUIZ_FLOW_RANGE = {
   min: BASE_QUIZ_SEQUENCE.length,
-  max: BASE_QUIZ_SEQUENCE.length * 2
+  max: BASE_QUIZ_SEQUENCE.length
 }
 
 /**
@@ -149,10 +149,10 @@ export function computeAnalysisFromAnswers(answers = {}, itemsMap = {}, options 
       needsSoloSupport = true
     }
 
-    if (opt.suggest) {
-      const id = opt.suggest
-      const reason = opt.reason || "質問の回答から確認が必要と見つかりました。"
-      const weight = typeof opt.weight === 'number' ? opt.weight : 2
+    const addSuggestion = (id, weightVal, reasonText) => {
+      if (!id) return
+      const reason = reasonText || '質問の回答から確認が必要と見つかりました。'
+      const weight = typeof weightVal === 'number' ? weightVal : 2
       if (!suggestMap[id]) {
         suggestMap[id] = { reasons: [reason], maxWeight: weight }
       } else {
@@ -161,6 +161,16 @@ export function computeAnalysisFromAnswers(answers = {}, itemsMap = {}, options 
         }
         suggestMap[id].maxWeight = Math.max(suggestMap[id].maxWeight, weight)
       }
+    }
+
+    if (opt.suggest) {
+      addSuggestion(opt.suggest, opt.weight, opt.reason)
+    }
+
+    if (Array.isArray(opt.suggestions)) {
+      opt.suggestions.forEach((entry) => {
+        addSuggestion(entry?.id, entry?.weight ?? opt.weight, entry?.reason || opt.reason)
+      })
     }
 
     if (opt.known) {
