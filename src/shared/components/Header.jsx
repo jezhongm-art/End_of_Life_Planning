@@ -13,9 +13,9 @@ export function Header({ title, showBack, isFamilyRoom = false }) {
 
   const currentSize = state.textSize || '2'
   const textSizeLabel = {
-    '1': '文字:標準',
-    '2': '文字:大',
-    '3': '文字:特大'
+    '1': '標準',
+    '2': '大',
+    '3': '特大'
   }[currentSize]
 
   const textSizeName = {
@@ -61,7 +61,8 @@ export function Header({ title, showBack, isFamilyRoom = false }) {
           title="文字の大きさを切り替える"
           aria-label={`文字の大きさを切り替える（現在：${textSizeName}）`}
         >
-          {textSizeLabel}
+          <span className="textsize-caption">文字</span>
+          <span>{textSizeLabel}</span>
         </button>
         {!isFamilyRoom && state.seenGuide && (
           <Link

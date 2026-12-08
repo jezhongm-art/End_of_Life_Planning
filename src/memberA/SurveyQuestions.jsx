@@ -31,6 +31,7 @@ export default function SurveyQuestions() {
   const keepOrphanBtnRef = useRef(null)
 
   const questionHeadingRef = useRef(null)
+  const nextButtonRef = useRef(null)
   const hasMountedRef = useRef(false)
 
   const curQId = flow[curIdx]
@@ -114,6 +115,14 @@ export default function SurveyQuestions() {
     const mergedAnswers = { ...answers, [curQId]: optValue }
     setAnswers(mergedAnswers)
     saveQuizProgress(mergedAnswers)
+
+    requestAnimationFrame(() => {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      nextButtonRef.current?.scrollIntoView({
+        behavior: reduceMotion ? 'instant' : 'smooth',
+        block: 'center'
+      })
+    })
   }
 
   const executeAdvance = (targetAnswers, actionType) => {
@@ -270,6 +279,7 @@ export default function SurveyQuestions() {
         {/* 確認してから進む主ボタン */}
         <div style={{ marginTop: '.95rem' }}>
           <button
+            ref={nextButtonRef}
             type="button"
             className="btn btn-primary btn-block"
             disabled={!selectedValue}
