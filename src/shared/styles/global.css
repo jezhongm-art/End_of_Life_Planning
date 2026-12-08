@@ -31,9 +31,9 @@
   --font-head: "M PLUS Rounded 1c", "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
 }
 
-html[data-ts="1"] { font-size: 17px; }
-html[data-ts="2"] { font-size: 19px; }
-html[data-ts="3"] { font-size: 21.5px; }
+html[data-ts="1"] { font-size: 106.25%; }
+html[data-ts="2"] { font-size: 118.75%; }
+html[data-ts="3"] { font-size: 134.375%; }
 
 * {
   margin: 0;
@@ -140,6 +140,14 @@ body {
   flex: none;
 }
 
+.top-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex: 1;
+  min-width: 0;
+}
+
 .iconbtn {
   width: 2.5rem;
   height: 2.5rem;
@@ -189,7 +197,7 @@ body {
 }
 
 .textsize-btn {
-  height: 2.5rem;
+  min-height: max(44px, 2.5rem);
   padding: 0 .6rem;
   flex: none;
   border: 2px solid var(--line-strong);
@@ -198,7 +206,7 @@ body {
   color: var(--ink);
   font-family: var(--font-head);
   font-weight: 800;
-  font-size: .8rem;
+  font-size: 1.06rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -218,9 +226,6 @@ body {
   font-size: 1.06rem;
   line-height: 1.35;
   letter-spacing: .01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   min-width: 0;
 }
 
@@ -241,7 +246,7 @@ body {
 }
 
 .plain-lead {
-  font-size: .96rem;
+  font-size: 1.06rem;
   color: var(--body);
   line-height: 1.75;
   margin-top: .3rem;
@@ -350,7 +355,7 @@ body {
 }
 
 .card-sub {
-  font-size: .92rem;
+  font-size: .96rem;
   color: var(--muted);
   margin-top: .28rem;
   line-height: 1.7;
@@ -424,7 +429,7 @@ body {
 }
 
 .note {
-  font-size: .88rem;
+  font-size: .95rem;
   color: var(--muted);
   line-height: 1.7;
   margin-top: .65rem;
@@ -467,7 +472,7 @@ body {
 .btn-ghost:hover { background: var(--surface-2); }
 .btn-danger { background: #fff; color: var(--rose); border-color: var(--rose); }
 .btn-danger:hover { background: var(--rose-tint); }
-.btn-small { min-height: 2.75rem; font-size: .9rem; padding: 0 .9rem; }
+.btn-small { min-height: max(44px, 2.75rem); font-size: 1.06rem; padding: .25rem .75rem; }
 .btn-block { width: 100%; }
 .btn-row { display: flex; gap: .65rem; margin-top: .95rem; }
 .btn-row .btn { flex: 1; }
@@ -1034,10 +1039,11 @@ body {
   gap: .2rem;
   font-family: var(--font-head);
   font-weight: 800;
-  font-size: clamp(.72rem, 2.5vw, .88rem);
+  font-size: .95rem;
+  line-height: 1.3;
   color: var(--muted);
   cursor: pointer;
-  white-space: nowrap;
+  text-align: center;
   padding: .25rem .2rem;
   text-decoration: none;
 }
@@ -1765,24 +1771,19 @@ html[data-ts="3"] .statusgrid {
   .brandtag { display: none; }
   .brandmark { width: 2.2rem; height: 2.2rem; }
   .brandmark .ic { width: 1.25rem; height: 1.25rem; }
-  .iconbtn { width: 2.35rem; height: 2.35rem; }
-  .backbtn { height: 2.35rem; padding: 0 .5rem 0 .35rem; font-size: .8rem; }
-  .textsize-btn { height: 2.35rem; padding: 0 .45rem; font-size: .76rem; }
-  .top { padding: .45rem .65rem; margin: 0 -.65rem .65rem; }
-  .vtitle { font-size: .96rem; }
-  html[data-ts="3"] .vtitle { font-size: .88rem; }
-  html[data-ts="3"] .backbtn { padding: 0 .4rem 0 .25rem; font-size: .74rem; }
-  html[data-ts="3"] .textsize-btn { padding: 0 .4rem; font-size: .72rem; }
+  .iconbtn { width: max(44px, 2.35rem); height: max(44px, 2.35rem); }
+  .backbtn { height: max(44px, 2.35rem); padding: 0 .5rem 0 .35rem; font-size: .95rem; }
+  .textsize-btn { padding: 0 .45rem; }
+  .top { padding: .45rem .65rem; margin: 0 -.65rem .65rem; flex-wrap: wrap; }
+  .top > :first-child { flex-basis: 100%; }
+  .top-actions { flex-wrap: wrap; margin-left: auto; max-width: 100%; }
   .app { padding: 0 .65rem 10.5rem; }
   .app.app-no-bottomnav { padding-bottom: 5.5rem; }
   .toast { top: calc(3.6rem + env(safe-area-inset-top)); font-size: .84rem; padding: .45rem .95rem; }
   .survey-card { padding: .8rem .9rem; }
-  .survey-card .qbig { font-size: 1.08rem; line-height: 1.5; padding: .6rem .8rem; }
-  html[data-ts="3"] .survey-card { padding: .7rem .82rem; }
-  html[data-ts="3"] .survey-card .qbig { font-size: .98rem; line-height: 1.45; padding: .52rem .72rem; }
+  .survey-card .qbig { font-size: 1.25rem; line-height: 1.55; padding: .6rem .8rem; }
   .survey-card .opt { min-height: 2.9rem; padding: .62rem .8rem; }
-  html[data-ts="3"] .survey-card .opt { min-height: 2.65rem; padding: .52rem .75rem; }
-  html[data-ts="3"] .survey-card .opt .opt-t { font-size: .95rem; line-height: 1.45; }
+  .survey-card .opt .opt-t { font-size: 1.06rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -862,7 +862,7 @@ export function AppProvider({ children }) {
         priority: picked?.id || prev.priority,
         analysis
       }
-    })
+    }, { abortOnSaveError: true })
   }
 
   const finishQuiz = (answers) => {
@@ -880,7 +880,7 @@ export function AppProvider({ children }) {
         priority: picked?.id || prev.priority,
         analysis
       }
-    })
+    }, { abortOnSaveError: true })
   }
 
   const resetQuiz = () => {
@@ -892,7 +892,7 @@ export function AppProvider({ children }) {
         quizPreview: false,
         analysis: null
       }),
-      { successMessage: 'アンケートのお答えを消去しました' }
+      { successMessage: 'アンケートのお答えを消去しました', abortOnSaveError: true }
     )
   }
 

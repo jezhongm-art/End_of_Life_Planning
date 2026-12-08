@@ -85,6 +85,21 @@ test('一時保存の再開位置が未回答の先頭質問になる', () => {
   assert.equal(flow[resumeIndex], 'q_house_1')
 })
 
+test('最後の回答を選んで中断した場合は最終問から再開し、回答完了後の見直しは最初から始める', () => {
+  const answers = Object.fromEntries(BASE_QUIZ_SEQUENCE.map((id) => [id, 'skip']))
+  const pending = getQuizResumeIndex(answers)
+  assert.equal(pending.resumeIndex, pending.flow.length - 1)
+  assert.equal(getQuizResumeIndex(answers, true).resumeIndex, 0)
+  assert.equal(getQuizResumeIndex({ ...answers, [pending.flow[1]]: 'invalid' }).resumeIndex, 1)
+})
+
+test('住まいの旧回答を保ち、財産の引き継ぎだけ確認した回答には住まいの書類を提案する', () => {
+  assert.equal(resolveAnswerOption('q_house_1', 3)?.value, 'skip')
+  const analysis = computeAnalysisFromAnswers({ q_house_1: 'inheritance_only' }, makeBlankItems())
+  assert.ok(analysis.known.some(({ id }) => id === 'will'))
+  assert.ok(analysis.newly.some(({ id }) => id === 'house'))
+})
+
 test('結果分類：「今はひとりで整理したい」は中立扱い、複数項目紐づき（money/insurance, house/will）が正しく反映される', () => {
   const items = makeBlankItems()
   const analysis = computeAnalysisFromAnswers(

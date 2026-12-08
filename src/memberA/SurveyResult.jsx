@@ -73,13 +73,15 @@ export default function SurveyResult() {
             <Icon name="bulb" />
           </div>
           <div className="n-body">
-            <h2 className="n-title">途中の答えによる仮の結果</h2>
+            <h2 className="n-title">仮の結果</h2>
             <p className="n-sub">
-              残りの質問に答えると、より合った案内になります。
+              {topPick
+                ? <>準備一覧の優先項目は「{topPick.item.title}」です。</>
+                : '残りの質問に答えると、より状況に合った案内になります。'}
             </p>
             <div style={{ marginTop: '.6rem' }}>
               <Link to="/survey/q" className="btn btn-amber btn-small">
-                続きから答える
+                回答を続ける
               </Link>
             </div>
           </div>
@@ -89,17 +91,16 @@ export default function SurveyResult() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
             <span className="st s-done">
               <span className="mk" aria-hidden="true">✓</span>
-              診断完了
+              回答完了
             </span>
           </div>
           <h2 className="plain-title" style={{ marginTop: '.4rem' }}>
-            まずはこれから始めましょう
+            {topPick?.fromSurvey ? '回答に合った準備' : '準備のご案内'}
           </h2>
           <p className="plain-lead">
-            お答えから、いま一番優先したい準備を選びました。
-            {progress.doneCount > 0 && (
-              <> すでに整理できている<strong>{progress.doneCount}項目</strong>は完了に反映しています。</>
-            )}
+            {topPick?.fromSurvey
+              ? '回答をもとに、優先して取り組む準備を選びました。'
+              : topPick ? '取り組みやすい準備を一つご案内します。' : '準備の状況を確認できます。'}
           </p>
         </div>
       )}
@@ -108,7 +109,8 @@ export default function SurveyResult() {
       {topPick && topPick.item ? (
         <section className="hero" style={{ marginTop: '.85rem' }}>
           <div className="h-eyebrow">
-            <Icon name="star" style={{ width: '1rem', height: '1rem' }} /> まず取り組む1つ
+            <Icon name="star" style={{ width: '1rem', height: '1rem' }} />
+            {topPick.fromSurvey ? '回答に合ったおすすめ' : '一般向けの準備の案内'}
           </div>
           <h3 className="h-title">{topPick.item.title}</h3>
           <p className="h-reason" style={{ marginTop: '.55rem' }}>
@@ -148,7 +150,7 @@ export default function SurveyResult() {
               style={{ flex: 1 }}
               onClick={() => handleSetPriority(topPick.item.id)}
             >
-              他の項目を見る
+              準備一覧を見る
             </Link>
             <Link
               to="/"

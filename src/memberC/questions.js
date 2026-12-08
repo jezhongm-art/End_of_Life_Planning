@@ -25,7 +25,7 @@ export const QUIZ_NODES = {
   q_contacts_1: {
     topic: 'contacts',
     label: '緊急時の連絡先',
-    text: '急に入院したときなどに連絡する人の番号を、すぐわかるように整理していますか？',
+    text: '急な入院などに備えて、連絡する人の電話番号をまとめていますか？',
     opts: [
       {
         value: 'organized',
@@ -47,7 +47,7 @@ export const QUIZ_NODES = {
         weight: 3,
         reason: 'いざというときに連絡が取れるよう、緊急連絡先をまとめることが最優先で役立ちます。'
       },
-      { value: 'skip', t: 'わからない・スキップ', skip: true }
+      { value: 'skip', t: 'この質問を飛ばす', skip: true }
     ]
   },
 
@@ -55,7 +55,7 @@ export const QUIZ_NODES = {
   q_medical_1: {
     topic: 'medical',
     label: '医療・介護の希望',
-    text: 'これからの治療や介護の希望を、記録に残したり誰かに伝えたりしていますか？',
+    text: '治療や介護についての希望を、書き残したり、身近な人に伝えたりしていますか？',
     opts: [
       {
         value: 'shared',
@@ -77,7 +77,7 @@ export const QUIZ_NODES = {
         weight: 2,
         reason: '迷っている気持ちも含めて書き出しておくと、あとから相談しやすくなります。'
       },
-      { value: 'skip', t: 'わからない・スキップ', skip: true }
+      { value: 'skip', t: 'この質問を飛ばす', skip: true }
     ]
   },
 
@@ -85,7 +85,7 @@ export const QUIZ_NODES = {
   q_money_1: {
     topic: 'money',
     label: 'お金・通帳・保険',
-    text: '通帳や保険の書類のしまい場所を、家族や身近な人がわかるようにしていますか？',
+    text: '通帳や保険の書類の場所を、ご家族や身近な人に知らせていますか？',
     opts: [
       {
         value: 'shared',
@@ -125,7 +125,7 @@ export const QUIZ_NODES = {
           }
         ]
       },
-      { value: 'skip', t: 'わからない・スキップ', skip: true }
+      { value: 'skip', t: 'この質問を飛ばす', skip: true }
     ]
   },
 
@@ -133,17 +133,17 @@ export const QUIZ_NODES = {
   q_house_1: {
     topic: 'house',
     label: '住まい・引き継ぎ',
-    text: '住まいの大切な書類や、財産を誰に引き継ぐかを確認していますか？',
+    text: '住まいの書類の場所と、財産を渡す相手について、確認できていることを教えてください。',
     opts: [
       {
         value: 'accessible',
-        t: '書類の場所も引き継ぎも確認できている',
+        t: '書類の場所も、財産を渡す相手も確認した',
         known: ['house', 'will'],
         reason: '住まいの書類や引き継ぎの備えを確認できています。'
       },
       {
         value: 'house_only',
-        t: '書類の場所だけわかっている',
+        t: '書類の場所だけ確認した',
         known: ['house'],
         suggestions: [
           {
@@ -170,7 +170,20 @@ export const QUIZ_NODES = {
           }
         ]
       },
-      { value: 'skip', t: 'わからない・スキップ', skip: true }
+      { value: 'skip', t: 'この質問を飛ばす', skip: true },
+      // 旧回答が参照する選択肢の番号を保つため、追加分は末尾に置く。
+      {
+        value: 'inheritance_only',
+        t: '財産を渡す相手だけ確認した',
+        known: ['will'],
+        suggestions: [
+          {
+            id: 'house',
+            weight: 3,
+            reason: '住まいの契約書や権利書など、大切な書類の保管場所を確かめておくと安心です。'
+          }
+        ]
+      }
     ]
   },
 
@@ -178,7 +191,7 @@ export const QUIZ_NODES = {
   q_digital_1: {
     topic: 'digital',
     label: 'スマホ・ネット契約',
-    text: 'スマホや毎月のネット契約について、契約会社などを一覧で残していますか？',
+    text: 'スマホやインターネットを、どの会社と契約しているかを書き残していますか？',
     opts: [
       {
         value: 'noted',
@@ -199,7 +212,7 @@ export const QUIZ_NODES = {
         known: ['digital'],
         reason: 'スマホ・ネット契約の整理は現在不要です。'
       },
-      { value: 'skip', t: 'わからない・スキップ', skip: true }
+      { value: 'skip', t: 'この質問を飛ばす', skip: true }
     ]
   },
 
@@ -207,7 +220,7 @@ export const QUIZ_NODES = {
   q_grave_1: {
     topic: 'grave',
     label: 'お墓・葬儀・終活ノート',
-    text: 'お墓や葬儀の希望や、大切な思いをノートに書き残していますか？',
+    text: 'お墓やお葬式の希望、大切な人に伝えたいことを、書き残していますか？',
     opts: [
       {
         value: 'talked',
@@ -247,7 +260,7 @@ export const QUIZ_NODES = {
           }
         ]
       },
-      { value: 'skip', t: 'わからない・スキップ', skip: true }
+      { value: 'skip', t: 'この質問を飛ばす', skip: true }
     ]
   },
 
@@ -255,7 +268,7 @@ export const QUIZ_NODES = {
   q_belongings_1: {
     topic: 'belongings',
     label: '身の回りの品',
-    text: '大切な持ち物の譲り先や、身の回りの片付けは進めていますか？',
+    text: '大切な持ち物を誰に譲るか決めたり、身の回りを片付けたりしていますか？',
     opts: [
       {
         value: 'done',
@@ -277,7 +290,7 @@ export const QUIZ_NODES = {
         weight: 2,
         reason: '特に大切な品物だけを2〜3個書き出すところから始められます。'
       },
-      { value: 'skip', t: 'わからない・スキップ', skip: true }
+      { value: 'skip', t: 'この質問を飛ばす', skip: true }
     ]
   },
 
@@ -285,7 +298,7 @@ export const QUIZ_NODES = {
   q_family_2: {
     topic: 'family',
     label: '家族との話し合い',
-    text: 'これからの準備について、ご家族や身近な人と話し合えていますか？',
+    text: 'これからの暮らしや備えについて、ご家族や身近な人と話していますか？',
     opts: [
       {
         value: 'often',
@@ -314,7 +327,7 @@ export const QUIZ_NODES = {
         soloSupport: true,
         reason: '身近に頼れるご家族がいない場合も、地域の公的窓口（地域包括支援センター等）とつながっておくと安心です。'
       },
-      { value: 'skip', t: 'わからない・スキップ', skip: true }
+      { value: 'skip', t: 'この質問を飛ばす', skip: true }
     ]
   }
 }

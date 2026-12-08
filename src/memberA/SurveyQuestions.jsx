@@ -10,6 +10,7 @@ import {
   resolveAnswerOption
 } from '../memberC/rules'
 import { QuizProgressBar } from '../shared/components/ProgressBar'
+import { getQuizResumeIndex } from '../shared/utils/appLogic'
 import { Icon } from '../shared/components/SvgIcons'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 
@@ -19,12 +20,8 @@ export default function SurveyQuestions() {
 
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [answers, setAnswers] = useState(() => ({ ...state.quizAnswers }))
-  const [flow, setFlow] = useState(() => computeQuizFlow(state.quizAnswers))
-  const [curIdx, setCurIdx] = useState(() => {
-    const initialFlow = computeQuizFlow(state.quizAnswers)
-    const firstUnanswered = initialFlow.findIndex((qId) => state.quizAnswers[qId] === undefined)
-    return firstUnanswered >= 0 ? firstUnanswered : 0
-  })
+  const flow = computeQuizFlow(answers)
+  const [curIdx, setCurIdx] = useState(() => getQuizResumeIndex(state.quizAnswers, state.quizDone).resumeIndex)
 
   // 分岐変更で流れから外れた回答の消去確認ダイアログ
   const [orphanDialogOpen, setOrphanDialogOpen] = useState(false)
@@ -34,11 +31,14 @@ export default function SurveyQuestions() {
   const keepOrphanBtnRef = useRef(null)
 
   const questionHeadingRef = useRef(null)
-  const nextActionRef = useRef(null)
   const hasMountedRef = useRef(false)
 
   const curQId = flow[curIdx]
   const node = curQId ? QUIZ_NODES[curQId] : null
+  const options = node && [
+    ...node.opts.filter((opt) => !opt.skip),
+    ...node.opts.filter((opt) => opt.skip)
+  ]
 
   useEffect(() => {
     if ('speechSynthesis' in window) {
@@ -69,7 +69,7 @@ export default function SurveyQuestions() {
 
     if (!node) return
     window.speechSynthesis.cancel()
-    const optionsText = node.opts.map((o, i) => `${i + 1}番、${o.t}`).join('。')
+    const optionsText = options.map((o) => o.t).join('。')
     const textToSpeak = `${node.label}についての質問です。${node.text}。選択肢は、${optionsText}、です。`
     const u = new SpeechSynthesisUtterance(textToSpeak)
     u.lang = 'ja-JP'
@@ -110,31 +110,17 @@ export default function SurveyQuestions() {
   const isLastQuestion = curIdx + 1 >= flow.length
   const progressInfo = computeQuizProgress(answers, flow)
 
-  // 選択肢タップ：明示的な value を保存し、「次へ」ボタンまで自動スクロールする
   const handleSelectOption = (optValue) => {
     const mergedAnswers = { ...answers, [curQId]: optValue }
-    const nextFlow = computeQuizFlow(mergedAnswers)
-
     setAnswers(mergedAnswers)
-    setFlow(nextFlow)
     saveQuizProgress(mergedAnswers)
-
-    requestAnimationFrame(() => {
-      const prefersReduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
-      nextActionRef.current?.scrollIntoView({
-        behavior: prefersReduced ? 'auto' : 'smooth',
-        block: 'center'
-      })
-    })
   }
 
   const executeAdvance = (targetAnswers, actionType) => {
     if (actionType === 'preview') {
-      previewPartialQuiz(targetAnswers)
-      navigate('/survey/result')
-      return
+      const saved = previewPartialQuiz(targetAnswers)
+      if (saved) navigate('/survey/result')
+      return saved
     }
 
     const nextFlow = computeQuizFlow(targetAnswers)
@@ -142,13 +128,14 @@ export default function SurveyQuestions() {
     const nextIdx = currentPos >= 0 ? currentPos + 1 : curIdx + 1
 
     if (nextIdx < nextFlow.length) {
-      setFlow(nextFlow)
+      if (!saveQuizProgress(targetAnswers)) return false
       setCurIdx(nextIdx)
       window.scrollTo(0, 0)
-    } else {
-      finishQuiz(targetAnswers)
-      navigate('/survey/result')
+      return true
     }
+    const saved = finishQuiz(targetAnswers)
+    if (saved) navigate('/survey/result')
+    return saved
   }
 
   const checkOrphansAndProceed = (actionType) => {
@@ -177,18 +164,19 @@ export default function SurveyQuestions() {
 
   const handlePruneOrphansAndProceed = () => {
     const { answers: pruned } = pruneAnswersToFlow(answers)
-    setAnswers(pruned)
-    setOrphanDialogOpen(false)
-    setAcknowledgedOrphansSig('')
-    saveQuizProgress(pruned)
-    executeAdvance(pruned, pendingAction || 'next')
+    if (executeAdvance(pruned, pendingAction || 'next')) {
+      setAnswers(pruned)
+      setOrphanDialogOpen(false)
+      setAcknowledgedOrphansSig('')
+    }
   }
 
   const handleKeepOrphansAndProceed = () => {
     const sig = orphanList.slice().sort().join(',')
-    setAcknowledgedOrphansSig(sig)
-    setOrphanDialogOpen(false)
-    executeAdvance(answers, pendingAction || 'next')
+    if (executeAdvance(answers, pendingAction || 'next')) {
+      setAcknowledgedOrphansSig(sig)
+      setOrphanDialogOpen(false)
+    }
   }
 
   const handlePrev = () => {
@@ -196,13 +184,14 @@ export default function SurveyQuestions() {
       setCurIdx(curIdx - 1)
       window.scrollTo(0, 0)
     } else {
-      navigate(state.seenGuide ? '/' : '/guide')
+      navigate('/survey')
     }
   }
 
   const handlePauseAndSave = () => {
-    saveQuizProgress(answers, '一時保存しました。あとから続きを答えられます')
-    navigate('/survey')
+    if (saveQuizProgress(answers, '一時保存しました。あとから続きを答えられます')) {
+      navigate('/survey')
+    }
   }
 
   const orphanNamesText = orphanList
@@ -225,7 +214,7 @@ export default function SurveyQuestions() {
               padding: '.18rem .6rem',
               borderRadius: '999px',
               background: 'var(--brand-tint)',
-              fontSize: '.82rem',
+              fontSize: '.95rem',
               fontWeight: 700,
               color: 'var(--brand-deep)'
             }}
@@ -236,7 +225,6 @@ export default function SurveyQuestions() {
           <button
             type="button"
             className="btn btn-ghost btn-small"
-            style={{ minHeight: '2.25rem', padding: '0 .7rem', fontSize: '.82rem' }}
             onClick={handleToggleSpeak}
             aria-pressed={isSpeaking}
           >
@@ -254,13 +242,13 @@ export default function SurveyQuestions() {
           {node.text}
         </h2>
 
-        <p style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--muted)', marginTop: '.42rem', marginBottom: '.05rem' }}>
+        <p className="note" style={{ fontWeight: 700, marginTop: '.42rem', marginBottom: '.05rem' }}>
           ひとつお選びください
         </p>
 
         {/* 選択肢（valueベースで選択状態を管理） */}
         <div style={{ marginTop: '.2rem' }} role="group" aria-label={node.text}>
-          {node.opts.map((opt) => {
+          {options.map((opt) => {
             const isSelected = selectedValue === opt.value
             return (
               <button
@@ -280,18 +268,14 @@ export default function SurveyQuestions() {
         </div>
 
         {/* 確認してから進む主ボタン */}
-        <div ref={nextActionRef} style={{ marginTop: '.95rem' }}>
+        <div style={{ marginTop: '.95rem' }}>
           <button
             type="button"
             className="btn btn-primary btn-block"
             disabled={!selectedValue}
             onClick={handleNext}
           >
-            {!selectedValue
-              ? '上の選択肢からひとつお選びください'
-              : isLastQuestion
-                ? '回答を完了して結果を見る'
-                : '次の質問へ進む'}
+            {isLastQuestion ? '回答を完了して結果を見る' : '次の質問へ進む'}
           </button>
         </div>
       </section>
@@ -303,7 +287,7 @@ export default function SurveyQuestions() {
           className="btn btn-ghost"
           onClick={handlePrev}
         >
-          {curIdx > 0 ? '前の質問にもどる' : state.seenGuide ? 'ホームにもどる' : '案内にもどる'}
+          {curIdx > 0 ? '前の質問にもどる' : 'アンケート案内にもどる'}
         </button>
 
         <button
@@ -311,18 +295,22 @@ export default function SurveyQuestions() {
           className="btn btn-sub"
           onClick={handlePauseAndSave}
         >
-          一時保存する
+          保存して中断する
         </button>
       </div>
 
       {progressInfo.answeredCount > 0 && (
         <div style={{ textAlign: 'center', marginTop: '.75rem' }}>
+          <p className="note" id="survey-preview-note">
+            ここまでの回答によって、準備一覧の優先項目が変わることがあります。
+          </p>
           <button
             type="button"
             className="btn btn-ghost btn-small"
+            aria-describedby="survey-preview-note"
             onClick={handlePreviewPartial}
           >
-            ここまでの答えで仮の結果を見る
+            ここまでの結果を見る
           </button>
         </div>
       )}

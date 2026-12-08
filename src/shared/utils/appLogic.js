@@ -339,12 +339,13 @@ export function resolveHydratedFamilyTab({
   }
 }
 
-export function getQuizResumeIndex(answers = {}) {
+export function getQuizResumeIndex(answers = {}, quizDone = false) {
   const flow = computeQuizFlow(answers)
-  const firstUnanswered = flow.findIndex((qId) => answers[qId] === undefined)
+  const firstUnanswered = flow.findIndex((qId) => !resolveAnswerOption(qId, answers[qId]))
+  const completedFlowIndex = quizDone ? 0 : Math.max(0, flow.length - 1)
   return {
     flow,
-    resumeIndex: firstUnanswered >= 0 ? firstUnanswered : 0
+    resumeIndex: firstUnanswered >= 0 ? firstUnanswered : completedFlowIndex
   }
 }
 

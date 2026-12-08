@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../shared/context/AppContext'
-import { Icon } from '../shared/components/SvgIcons'
 import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 
 /**
@@ -19,14 +18,14 @@ export default function SurveyTopics() {
   }
 
   const handleViewPartialResult = () => {
-    previewPartialQuiz(state.quizAnswers)
-    navigate('/survey/result')
+    if (previewPartialQuiz(state.quizAnswers)) navigate('/survey/result')
   }
 
   const handleConfirmReset = () => {
-    resetQuiz()
-    setConfirmResetOpen(false)
-    navigate('/survey/q')
+    if (resetQuiz()) {
+      setConfirmResetOpen(false)
+      navigate('/survey/q')
+    }
   }
 
   const handleGoResult = () => {
@@ -122,13 +121,17 @@ export default function SurveyTopics() {
               続きから答える
             </button>
           </div>
+          <p className="note" id="survey-resume-preview-note" style={{ marginTop: '.6rem' }}>
+            ここまでの回答によって、準備一覧の優先項目が変わることがあります。
+          </p>
           <div className="btn-row" style={{ marginTop: '.6rem' }}>
             <button
               type="button"
               className="btn btn-ghost"
               onClick={handleViewPartialResult}
+              aria-describedby="survey-resume-preview-note"
             >
-              ここまでの仮結果を見る
+              ここまでの結果を見る
             </button>
             <button
               type="button"
@@ -141,6 +144,10 @@ export default function SurveyTopics() {
         </section>
       ) : (
         <div style={{ marginTop: '1.1rem' }}>
+          <p className="plain-lead" style={{ marginBottom: '.75rem' }}>
+            質問に一つずつ答えます。答えに迷ったときは「この質問を飛ばす」を選べます。
+            途中で保存して、あとから続けることもできます。
+          </p>
           <button
             type="button"
             className="btn btn-primary btn-block"
@@ -155,98 +162,11 @@ export default function SurveyTopics() {
             アンケートを始める
           </button>
 
-          <p style={{ textAlign: 'center', fontSize: '.84rem', color: 'var(--muted)', marginTop: '.65rem' }}>
-            ※ お答えは自動で安全に保存され、ご家族へ勝手に公開されることはありません。
+          <p className="note" style={{ marginTop: '.65rem' }}>
+            回答は選ぶたびに保存されます。家族への共有は、設定で選んだ範囲に限られます。
           </p>
         </div>
       )}
-
-      {/* ご回答にあたっての案内 */}
-      <section className="card" style={{ marginTop: '1rem' }}>
-        <h3 className="card-title" style={{ fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '.4rem' }}>
-          <Icon name="check" stroke style={{ width: '1.1rem', height: '1.1rem', color: 'var(--brand)' }} />
-          ご回答にあたっての安心ポイント
-        </h3>
-
-        <div style={{ marginTop: '.85rem', display: 'flex', flexDirection: 'column', gap: '.8rem' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '.7rem' }}>
-            <span
-              style={{
-                width: '1.45rem',
-                height: '1.45rem',
-                borderRadius: '50%',
-                background: 'var(--brand-tint)',
-                color: 'var(--brand-deep)',
-                display: 'grid',
-                placeItems: 'center',
-                fontWeight: 800,
-                fontSize: '.82rem',
-                flex: 'none'
-              }}
-            >
-              1
-            </span>
-            <div>
-              <strong style={{ fontSize: '.94rem', color: 'var(--ink)' }}>
-                サクッと答えられる質問
-              </strong>
-              <p style={{ fontSize: '.86rem', color: 'var(--muted)', marginTop: '.12rem', lineHeight: 1.55 }}>
-                今の暮らしに合わせて選ぶだけで、優先して進める準備がわかります。
-              </p>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '.7rem' }}>
-            <span
-              style={{
-                width: '1.45rem',
-                height: '1.45rem',
-                borderRadius: '50%',
-                background: 'var(--brand-tint)',
-                color: 'var(--brand-deep)',
-                display: 'grid',
-                placeItems: 'center',
-                fontWeight: 800,
-                fontSize: '.82rem',
-                flex: 'none'
-              }}
-            >
-              2
-            </span>
-            <div>
-              <strong style={{ fontSize: '.94rem', color: 'var(--ink)' }}>選んで確認してから進めるので安心</strong>
-              <p style={{ fontSize: '.86rem', color: 'var(--muted)', marginTop: '.12rem', lineHeight: 1.55 }}>
-                答えを選んだあと、「次の質問へ進む」ボタンを押して進みます。途中で一時保存して、あとから続きを答えることもできます。
-              </p>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '.7rem' }}>
-            <span
-              style={{
-                width: '1.45rem',
-                height: '1.45rem',
-                borderRadius: '50%',
-                background: 'var(--brand-tint)',
-                color: 'var(--brand-deep)',
-                display: 'grid',
-                placeItems: 'center',
-                fontWeight: 800,
-                fontSize: '.82rem',
-                flex: 'none'
-              }}
-            >
-              3
-            </span>
-            <div>
-              <strong style={{ fontSize: '.94rem', color: 'var(--ink)' }}>わからない質問は飛ばせます</strong>
-              <p style={{ fontSize: '.86rem', color: 'var(--muted)', marginTop: '.12rem', lineHeight: 1.55 }}>
-                迷うときは「わからない」「答えたくない」を選べます。あとからやり直すこともできます。
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <AccessibleDialog
         isOpen={confirmResetOpen}

@@ -27,7 +27,7 @@ export function Header({ title, showBack, isFamilyRoom = false }) {
   return (
     <header className="top">
       {shouldShowBack ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flex: 1, minWidth: 0 }}>
+        <div className="top-title">
           <button
             type="button"
             className="backbtn"
