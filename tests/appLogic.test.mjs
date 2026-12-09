@@ -46,10 +46,10 @@ test('準備項目は12項目あり、すべて4手順ずつ用意されてい�
   })
 })
 
-test('アンケートは分岐なしの8問でサクッと完結し、進捗率が単調増加して100%になる', () => {
+test('アンケートは分岐なしの9問（ペット質問含む）で完結し、進捗率が単調増加して100%になる', () => {
   const baseFlow = computeQuizFlow({})
   assert.deepEqual(baseFlow, BASE_QUIZ_SEQUENCE)
-  assert.equal(baseFlow.length, 8)
+  assert.equal(baseFlow.length, 9)
 
   let answers = {}
   let prevPct = computeQuizProgress(answers).pct
@@ -63,6 +63,7 @@ test('アンケートは分岐なしの8問でサクッと完結し、進捗率�
     ['q_digital_1', 'using'],
     ['q_grave_1', 'has_wish_untalked'],
     ['q_belongings_1', 'not_started'],
+    ['q_pet_1', 'none'],
     ['q_family_2', 'alone']
   ]
 
@@ -73,6 +74,22 @@ test('アンケートは分岐なしの8問でサクッと完結し、進捗率�
     prevPct = pct
   }
   assert.equal(prevPct, 100)
+
+  const analysis = computeAnalysisFromAnswers(answers, makeBlankItems())
+  assert.ok(analysis.naSuggest.some((entry) => entry.id === 'pet'))
+  assert.ok(!analysis.unconfirmed.includes('pet'))
+})
+
+test('全12項目が対象外（na）のときは pct=0・allNa=true を返す', () => {
+  const allNaItems = makeBlankItems()
+  ITEMS.forEach((it) => {
+    allNaItems[it.id] = { state: 'na', done: it.steps.map(() => false) }
+  })
+  const prog = computeHomeProgress({ ...defaultState(), items: allNaItems })
+  assert.equal(prog.applicableCount, 0)
+  assert.equal(prog.naCount, ITEMS.length)
+  assert.equal(prog.allNa, true)
+  assert.equal(prog.pct, 0)
 })
 
 test('一時保存の再開位置が未回答の先頭質問になる', () => {

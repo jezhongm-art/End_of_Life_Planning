@@ -17,6 +17,7 @@ export function AccessibleDialog({
   children,
   initialFocusRef,
   closeOnBackdrop = true,
+  closeOnEscape = true,
   dialogClassName = ''
 }) {
   const titleId = useId()
@@ -60,7 +61,9 @@ export function AccessibleDialog({
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        onCloseRef.current?.()
+        if (closeOnEscape) {
+          onCloseRef.current?.()
+        }
         return
       }
 
@@ -104,7 +107,7 @@ export function AccessibleDialog({
         prevEl.focus()
       }
     }
-  }, [isOpen, initialFocusRef])
+  }, [isOpen, initialFocusRef, closeOnEscape])
 
   if (!isOpen) return null
 

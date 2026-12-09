@@ -36,10 +36,32 @@ function getHeaderTitle(pathname) {
       return '家族との話し合い'
     case '/family-room':
       return '家族ルーム'
-    case '/more':
-      return 'その他の機能'
     default:
       return null
+  }
+}
+
+function formatConflictTime(iso) {
+  if (!iso) return '不明'
+  try {
+    return new Date(iso).toLocaleString('ja-JP', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return '不明'
+  }
+}
+
+function summarizeConflictState(s) {
+  if (!s) return { done: 0, memos: 0, wishes: 0 }
+  const done = Object.values(s.items || {}).filter((it) => it?.state === 'done').length
+  return {
+    done,
+    memos: (s.memos || []).length,
+    wishes: (s.wishes || []).length
   }
 }
 
@@ -136,9 +158,42 @@ export default function App() {
         isOpen={!isFamilyRoom && Boolean(conflictData)}
         onClose={() => {}}
         closeOnBackdrop={false}
+        closeOnEscape={false}
         title="別の端末での更新が見つかりました"
         description="同じノートを別の端末（スマートフォンやパソコン）で更新されたため、どちらの内容を残すかお選びください。"
       >
+        {conflictData && (() => {
+          const serverSum = summarizeConflictState(conflictData.serverState)
+          const localSum = summarizeConflictState(state)
+          return (
+            <div
+              style={{
+                marginTop: '.75rem',
+                padding: '.75rem',
+                borderRadius: 'var(--radius-s)',
+                background: 'var(--surface-2)',
+                border: '1px solid var(--line)',
+                fontSize: '.86rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '.55rem'
+              }}
+            >
+              <div>
+                <strong>別の端末の記録（サーバー）</strong>
+                <div className="note" style={{ marginTop: '.15rem' }}>
+                  更新：{formatConflictTime(conflictData.updatedAt)} ／ 完了項目 {serverSum.done}件・思い出 {serverSum.memos}件・やりたいこと {serverSum.wishes}件
+                </div>
+              </div>
+              <div style={{ paddingTop: '.45rem', borderTop: '1px solid var(--line)' }}>
+                <strong>いまこの画面の記録（この端末）</strong>
+                <div className="note" style={{ marginTop: '.15rem' }}>
+                  更新：{formatConflictTime(conflictData.localUpdatedAt)} ／ 完了項目 {localSum.done}件・思い出 {localSum.memos}件・やりたいこと {localSum.wishes}件
+                </div>
+              </div>
+            </div>
+          )
+        })()}
         <div className="btn-row" style={{ marginTop: '1.1rem', flexDirection: 'column' }}>
           <button
             type="button"

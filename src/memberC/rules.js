@@ -61,7 +61,7 @@ export function migrateQuizAnswers(rawAnswers = {}) {
   return migrated
 }
 
-/* ---------- アンケートフロー構築（12項目の基本＋条件付き深掘り） ---------- */
+/* ---------- アンケートフロー構築（基本9問の固定シーケンス＋将来の条件付き深掘り対応） ---------- */
 export function computeQuizFlow(answers = {}) {
   const flow = []
 
@@ -101,8 +101,7 @@ export function pruneAnswersToFlow(answers = {}) {
 }
 
 /**
- * 分岐による質問数の増減で進捗率が下がらないよう、
- * 12の基本質問グループ単位で完了度を計算する単調増加の進捗率
+ * 基本質問グループ（現行9問）単位で完了度を計算する単調増加の進捗率
  */
 export function computeQuizProgress(answers = {}, flowOverride = null) {
   const flow = flowOverride || computeQuizFlow(answers)

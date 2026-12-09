@@ -96,6 +96,7 @@ export default function Settings() {
     state,
     ownerSession,
     hasOwnerSession,
+    cloudApiAvailable,
     createCloudAccount,
     recoverCloudAccount,
     updateCloudPin,
@@ -153,7 +154,12 @@ export default function Settings() {
     nameInput,
     savedName: state.name,
     apiKeyInput,
-    savedApiKey: apiKey
+    savedApiKey: apiKey,
+    currentPinInput,
+    newPinInput,
+    setupPinInput,
+    recoverCodeInput,
+    recoverPinInput
   })
   const guard = useUnsavedChangesGuard(isDirty)
 
@@ -250,22 +256,21 @@ export default function Settings() {
     saveApiKey(apiKeyInput)
   }
 
-  const handleTestApiKey = async () => {
-    const keyToTest = apiKeyInput.trim() || apiKey
-    const shouldUseServerProxy = serverAiAvailable && !keyToTest
-    if (!keyToTest && !shouldUseServerProxy) {
+  const runAiConnectionTest = async ({ useServer }) => {
+    const keyToTest = useServer ? '' : (apiKeyInput.trim() || apiKey)
+    if (!useServer && !keyToTest) {
       setTestResult({ ok: false, message: '先にAPIキーをご入力ください。' })
       return
     }
     setTestingKey(true)
     setTestResult(null)
     try {
-      await testGeminiConnection({ apiKey: keyToTest, useServerProxy: shouldUseServerProxy })
+      await testGeminiConnection({ apiKey: keyToTest, useServerProxy: useServer })
       setTestResult({
         ok: true,
-        message: shouldUseServerProxy
+        message: useServer
           ? `サーバー連携でAI（${GEMINI_MODEL}）との接続に成功しました。このままご利用いただけます。`
-          : `AI（${GEMINI_MODEL}）との接続に成功しました。このままご利用いただけます。`
+          : `個人のAPIキーでAI（${GEMINI_MODEL}）との接続に成功しました。このままご利用いただけます。`
       })
     } catch (err) {
       setTestResult({
@@ -276,6 +281,9 @@ export default function Settings() {
       setTestingKey(false)
     }
   }
+
+  const handleTestServerAi = () => runAiConnectionTest({ useServer: true })
+  const handleTestPersonalApiKey = () => runAiConnectionTest({ useServer: false })
 
   const handleClearApiKey = () => {
     setApiKeyInput('')
@@ -395,6 +403,17 @@ export default function Settings() {
             いまはこの端末に自動保存されています。機種変更や家族共有を使うときに引き継ぎ設定を作成できます。
           </p>
 
+          {cloudApiAvailable === false && (
+            <div className="notice notice-amber" role="status" style={{ marginTop: '.7rem' }}>
+              <div className="n-body">
+                <p className="n-title">この公開環境ではクラウド引き継ぎを利用できません</p>
+                <p className="n-sub">
+                  静的ホスティング環境のためクラウド保存・引き継ぎは非対応です。この端末内への自動保存は通常どおりご利用いただけます。
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="segtabs" style={{ marginTop: '.75rem' }} role="tablist" aria-label="引き継ぎメニュー">
             <button
               type="button"
@@ -448,7 +467,7 @@ export default function Settings() {
                 type="submit"
                 className="btn btn-primary btn-block"
                 style={{ marginTop: '.8rem' }}
-                disabled={cloudActionBusy || !/^\d{4,6}$/.test(setupPinInput.trim())}
+                disabled={cloudActionBusy || cloudApiAvailable === false || !/^\d{4,6}$/.test(setupPinInput.trim())}
               >
                 {cloudActionBusy ? '作成しています…' : '引き継ぎ設定を作る'}
               </button>
@@ -495,7 +514,7 @@ export default function Settings() {
                 type="submit"
                 className="btn btn-primary btn-block"
                 style={{ marginTop: '.8rem' }}
-                disabled={cloudActionBusy}
+                disabled={cloudActionBusy || cloudApiAvailable === false}
               >
                 {cloudActionBusy ? '読み込んでいます…' : 'ノートの続きを開く'}
               </button>
@@ -516,6 +535,7 @@ export default function Settings() {
             id="settings-name-input"
             type="text"
             className="input"
+            maxLength={40}
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
             placeholder="例：ニックネームやお名前"
@@ -590,7 +610,7 @@ export default function Settings() {
               type="button"
               className="btn btn-sub btn-block"
               disabled={testingKey}
-              onClick={handleTestApiKey}
+              onClick={handleTestServerAi}
             >
               {testingKey ? '確認中…' : 'AIの接続を確かめる'}
             </button>
@@ -610,7 +630,7 @@ export default function Settings() {
                 testingKey={testingKey}
                 hasPersonalApiKey={hasPersonalApiKey}
                 onSave={handleSaveApiKey}
-                onTest={handleTestApiKey}
+                onTest={handleTestPersonalApiKey}
                 onClear={handleClearApiKey}
                 isAdvanced
               />
@@ -626,7 +646,7 @@ export default function Settings() {
             testingKey={testingKey}
             hasPersonalApiKey={hasPersonalApiKey}
             onSave={handleSaveApiKey}
-            onTest={handleTestApiKey}
+            onTest={handleTestPersonalApiKey}
             onClear={handleClearApiKey}
           />
         )}

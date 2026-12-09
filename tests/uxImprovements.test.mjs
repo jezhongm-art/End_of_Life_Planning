@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ITEMS, PUBLIC_CONTACTS } from '../src/memberB/items.js'
 import {
+  hasUnsavedFamilyRoomChanges,
   hasUnsavedFamilyTalkChanges,
   hasUnsavedMemoryChanges,
   hasUnsavedSettingsChanges,
@@ -135,6 +136,35 @@ test('家族との話し合い・やりたいこと・設定の未保存変更�
       apiKeyInput: '',
       savedApiKey: ''
     }),
+    true
+  )
+  assert.equal(
+    hasUnsavedSettingsChanges({
+      nameInput: '田中',
+      savedName: '田中',
+      currentPinInput: '1234'
+    }),
+    true
+  )
+  assert.equal(
+    hasUnsavedSettingsChanges({
+      nameInput: '田中',
+      savedName: '田中',
+      recoverCodeInput: 'ABCD1234'
+    }),
+    true
+  )
+
+  assert.equal(
+    hasUnsavedFamilyRoomChanges({ newTitle: '', newBody: '', replyDrafts: {} }),
+    false
+  )
+  assert.equal(
+    hasUnsavedFamilyRoomChanges({ newTitle: '帰省の相談', newBody: '' }),
+    true
+  )
+  assert.equal(
+    hasUnsavedFamilyRoomChanges({ replyDrafts: { c1: '了解です' } }),
     true
   )
 })

@@ -140,15 +140,29 @@ export function stripImagesForSync(state) {
   }
 }
 
-export async function initCloudNotebook({ pin, name, textSize, initialState, photos }) {
+export async function checkCloudStatus(fetchFn = globalThis.fetch) {
+  const url = `${getApiBase()}/api/cloud/status`
+  try {
+    const response = await fetchFn(url, { method: 'GET' })
+    const contentType = (response.headers.get('content-type') || '').toLowerCase()
+    if (!response.ok || !contentType.includes('application/json')) {
+      return { available: false }
+    }
+    const data = await response.json().catch(() => null)
+    return { available: Boolean(data?.ok && data?.available) }
+  } catch {
+    return { available: false }
+  }
+}
+
+export async function initCloudNotebook({ pin, name, textSize, initialState }) {
   return apiRequest('/api/cloud/init', {
     method: 'POST',
     body: {
       pin,
       name,
       textSize,
-      initialState: stripImagesForSync(initialState),
-      photos
+      initialState: stripImagesForSync(initialState)
     }
   })
 }

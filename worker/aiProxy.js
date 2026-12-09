@@ -1,7 +1,7 @@
 import {
   AI_LIMITS,
-  GEMINI_ENDPOINT,
   GEMINI_MODEL,
+  buildGeminiEndpoint,
   buildServerModeGeminiRequest,
   classifyGeminiError
 } from '../src/shared/utils/geminiConfig.js'
@@ -22,11 +22,12 @@ export async function handleAiApiRequest(request, env, fetchFn = globalThis.fetc
       })
     }
     const available = Boolean(String(env?.GEMINI_API_KEY || '').trim())
+    const model = String(env?.GEMINI_MODEL || '').trim() || GEMINI_MODEL
     return jsonResponse({
       ok: true,
       available,
       mode: 'server',
-      model: GEMINI_MODEL
+      model
     })
   }
 
@@ -75,13 +76,16 @@ export async function handleAiApiRequest(request, env, fetchFn = globalThis.fetc
     return jsonResponse({ ok: false, error: built.error }, 400)
   }
 
+  const model = String(env?.GEMINI_MODEL || '').trim() || GEMINI_MODEL
+  const endpoint = buildGeminiEndpoint(model)
+
   let upstreamRes
   try {
     const signal =
       typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
         ? AbortSignal.timeout(15000)
         : undefined
-    upstreamRes = await fetchFn(GEMINI_ENDPOINT, {
+    upstreamRes = await fetchFn(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -17,6 +17,7 @@ export function FamilySharePanel({ onShareStarted } = {}) {
     state,
     ownerSession,
     hasOwnerSession,
+    cloudApiAvailable,
     shareSettings,
     saveShareSettings,
     startFamilyShare,
@@ -263,6 +264,17 @@ export function FamilySharePanel({ onShareStarted } = {}) {
             </h3>
           </div>
 
+          {cloudApiAvailable === false && (
+            <div className="notice notice-amber" role="status" style={{ marginTop: '.75rem' }}>
+              <div className="n-body">
+                <p className="n-title">この公開環境では家族共有を利用できません</p>
+                <p className="n-sub">
+                  静的ホスティング環境のためクラウド同期・家族ルーム共有は非対応です。この端末内での記録・準備チェックは通常どおりご利用いただけます。
+                </p>
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleStartStep1} style={{ marginTop: '.85rem' }}>
             <label htmlFor="share-passcode-input" className="card-sub" style={{ fontWeight: 700, display: 'block', marginTop: 0 }}>
               4〜6桁の数字
@@ -290,7 +302,7 @@ export function FamilySharePanel({ onShareStarted } = {}) {
               type="submit"
               className="btn btn-primary btn-block"
               style={{ marginTop: '.9rem', minHeight: '3.2rem', fontWeight: 800 }}
-              disabled={saving || !/^\d{4,6}$/.test(passcodeInput.trim())}
+              disabled={saving || cloudApiAvailable === false || !/^\d{4,6}$/.test(passcodeInput.trim())}
             >
               {saving ? '作成しています…' : '招待リンクを作る'}
             </button>

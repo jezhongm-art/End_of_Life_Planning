@@ -11,7 +11,6 @@ import SurveyTopics from './memberA/SurveyTopics'
 import SurveyQuestions from './memberA/SurveyQuestions'
 import SurveyResult from './memberA/SurveyResult'
 import WishList from './memberA/WishList'
-import More from './memberA/More'
 
 import ItemList from './memberB/ItemList'
 import ItemDetail from './memberB/ItemDetail'
@@ -33,7 +32,6 @@ const router = createHashRouter([
       { path: 'survey/q', element: <SurveyQuestions /> },
       { path: 'survey/result', element: <SurveyResult /> },
       { path: 'wishes', element: <WishList /> },
-      { path: 'more', element: <More /> },
       { path: 'items', element: <ItemList /> },
       { path: 'items/detail', element: <ItemDetail /> },
       { path: 'items/info', element: <ItemInfo /> },

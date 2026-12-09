@@ -5,14 +5,11 @@ import { QUIZ_NODES } from '../memberC/questions'
 import {
   computeQuizFlow,
   computeQuizProgress,
-  findOrphanedAnswerIds,
-  pruneAnswersToFlow,
   resolveAnswerOption
 } from '../memberC/rules'
 import { QuizProgressBar } from '../shared/components/ProgressBar'
 import { getQuizResumeIndex } from '../shared/utils/appLogic'
 import { Icon } from '../shared/components/SvgIcons'
-import { AccessibleDialog } from '../shared/components/AccessibleDialog'
 
 export default function SurveyQuestions() {
   const navigate = useNavigate()
@@ -22,13 +19,6 @@ export default function SurveyQuestions() {
   const [answers, setAnswers] = useState(() => ({ ...state.quizAnswers }))
   const flow = computeQuizFlow(answers)
   const [curIdx, setCurIdx] = useState(() => getQuizResumeIndex(state.quizAnswers, state.quizDone).resumeIndex)
-
-  // 分岐変更で流れから外れた回答の消去確認ダイアログ
-  const [orphanDialogOpen, setOrphanDialogOpen] = useState(false)
-  const [orphanList, setOrphanList] = useState([])
-  const [pendingAction, setPendingAction] = useState(null) // 'next' | 'preview'
-  const [acknowledgedOrphansSig, setAcknowledgedOrphansSig] = useState('')
-  const keepOrphanBtnRef = useRef(null)
 
   const questionHeadingRef = useRef(null)
   const nextButtonRef = useRef(null)
@@ -147,45 +137,16 @@ export default function SurveyQuestions() {
     return saved
   }
 
-  const checkOrphansAndProceed = (actionType) => {
-    const orphans = findOrphanedAnswerIds(answers)
-    const sig = orphans.slice().sort().join(',')
-    if (orphans.length > 0 && sig !== acknowledgedOrphansSig) {
-      setOrphanList(orphans)
-      setPendingAction(actionType)
-      setOrphanDialogOpen(true)
-      return
-    }
-    executeAdvance(answers, actionType)
-  }
-
   const handleNext = () => {
     if (!selectedValue) {
       toast('上の選択肢からひとつお選びください')
       return
     }
-    checkOrphansAndProceed('next')
+    executeAdvance(answers, 'next')
   }
 
   const handlePreviewPartial = () => {
-    checkOrphansAndProceed('preview')
-  }
-
-  const handlePruneOrphansAndProceed = () => {
-    const { answers: pruned } = pruneAnswersToFlow(answers)
-    if (executeAdvance(pruned, pendingAction || 'next')) {
-      setAnswers(pruned)
-      setOrphanDialogOpen(false)
-      setAcknowledgedOrphansSig('')
-    }
-  }
-
-  const handleKeepOrphansAndProceed = () => {
-    const sig = orphanList.slice().sort().join(',')
-    if (executeAdvance(answers, pendingAction || 'next')) {
-      setAcknowledgedOrphansSig(sig)
-      setOrphanDialogOpen(false)
-    }
+    executeAdvance(answers, 'preview')
   }
 
   const handlePrev = () => {
@@ -202,10 +163,6 @@ export default function SurveyQuestions() {
       navigate('/survey')
     }
   }
-
-  const orphanNamesText = orphanList
-    .map((id) => QUIZ_NODES[id]?.label || id)
-    .join('、')
 
   return (
     <div className="screen-anim">
@@ -324,40 +281,6 @@ export default function SurveyQuestions() {
           </button>
         </div>
       )}
-
-      {/* 分岐変更で流れから外れた回答の取り扱い確認ダイアログ */}
-      <AccessibleDialog
-        isOpen={orphanDialogOpen}
-        onClose={() => setOrphanDialogOpen(false)}
-        title="前の回答の変更により、使われないお答えがあります"
-        description={`前の質問の選び直しにより、「${orphanNamesText}」へのお答えは現在の流れでは使われなくなりました。このお答えを整理（削除）してから進みますか？`}
-        initialFocusRef={keepOrphanBtnRef}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '.55rem', marginTop: '1.1rem' }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-block"
-            onClick={handlePruneOrphansAndProceed}
-          >
-            不要になったお答えを削除して進む
-          </button>
-          <button
-            ref={keepOrphanBtnRef}
-            type="button"
-            className="btn btn-ghost btn-block"
-            onClick={handleKeepOrphansAndProceed}
-          >
-            お答えを残したまま進む
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-small"
-            onClick={() => setOrphanDialogOpen(false)}
-          >
-            もどって選び直す
-          </button>
-        </div>
-      </AccessibleDialog>
     </div>
   )
 }

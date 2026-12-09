@@ -231,6 +231,28 @@ function createMockD1() {
       return { success: true, meta: { changes: count } }
     }
 
+    if (norm.startsWith("DELETE FROM notebook_sessions WHERE notebook_id = ? AND role = 'owner' AND token_hash != ?")) {
+      let count = 0
+      for (const [k, v] of tables.notebook_sessions.entries()) {
+        if (v.notebook_id === params[0] && v.role === 'owner' && v.token_hash !== params[1]) {
+          tables.notebook_sessions.delete(k)
+          count += 1
+        }
+      }
+      return { success: true, meta: { changes: count } }
+    }
+
+    if (norm.startsWith('DELETE FROM notebook_sessions WHERE expires_at <= ?')) {
+      let count = 0
+      for (const [k, v] of tables.notebook_sessions.entries()) {
+        if (Number(v.expires_at) <= Number(params[0])) {
+          tables.notebook_sessions.delete(k)
+          count += 1
+        }
+      }
+      return { success: true, meta: { changes: count } }
+    }
+
     if (norm.startsWith('UPDATE notebook_sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?')) {
       const s = tables.notebook_sessions.get(params[2])
       if (!s) return { success: true, meta: { changes: 0 } }
@@ -275,6 +297,30 @@ function createMockD1() {
     if (norm.startsWith('DELETE FROM memo_photos WHERE notebook_id = ? AND memo_id = ?')) {
       const existed = tables.memo_photos.delete(`${params[0]}:${params[1]}`)
       return { success: true, meta: { changes: existed ? 1 : 0 } }
+    }
+
+    if (norm.startsWith('DELETE FROM memo_photos WHERE notebook_id = ? AND memo_id NOT IN')) {
+      const notebookId = params[0]
+      const keep = new Set(params.slice(1))
+      let count = 0
+      for (const [k, v] of tables.memo_photos.entries()) {
+        if (v.notebook_id === notebookId && !keep.has(v.memo_id)) {
+          tables.memo_photos.delete(k)
+          count += 1
+        }
+      }
+      return { success: true, meta: { changes: count } }
+    }
+
+    if (norm === 'DELETE FROM memo_photos WHERE notebook_id = ?') {
+      let count = 0
+      for (const [k, v] of tables.memo_photos.entries()) {
+        if (v.notebook_id === params[0]) {
+          tables.memo_photos.delete(k)
+          count += 1
+        }
+      }
+      return { success: true, meta: { changes: count } }
     }
 
     if (norm.startsWith('INSERT INTO consult_cards')) {
@@ -434,9 +480,21 @@ test('クラウドノート作成・更新・楽観ロック競合・控えID復
   assert.equal(initData.ok, true)
   assert.match(initData.recoveryCode, /^[A-Z0-9]{4}-[A-Z0-9]{4}$/)
   assert.equal(initData.revision, 1)
-  assert.equal(initData.state.memos[0].image, 'data:image/jpeg;base64,/9j/4AAQSkZJRg==')
+  // /api/cloud/init はテキスト状態のみ登録する
+  assert.equal(initData.state.memos[0].image, null)
 
   const ownerToken = initData.ownerToken
+
+  // 1b. Upload photo separately via PUT /api/cloud/photos/:memoId
+  const photoPutRes = await worker.fetch(
+    makeReq('/api/cloud/photos/m1', {
+      method: 'PUT',
+      token: ownerToken,
+      body: { dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==' }
+    }),
+    env
+  )
+  assert.equal(photoPutRes.status, 200)
 
   // 2. Update notebook state (revision 1 -> 2)
   const nextState = {
@@ -481,7 +539,7 @@ test('クラウドノート作成・更新・楽観ロック競合・控えID復
   assert.equal(recoverData.state.wishes[0].done, true)
   assert.equal(recoverData.state.memos[0].image, 'data:image/jpeg;base64,/9j/4AAQSkZJRg==')
 
-  // 5. Change PIN & verify old PIN stops working
+  // 5. Change PIN & verify old PIN and other owner sessions stop working
   const pinRes = await worker.fetch(
     makeReq('/api/cloud/pin', {
       token: recoverData.ownerToken,
@@ -490,6 +548,41 @@ test('クラウドノート作成・更新・楽観ロック競合・控えID復
     env
   )
   assert.equal(pinRes.status, 200)
+
+  // 他端末の ownerToken は失効し、PIN変更を実行した端末のトークンは有効のまま
+  const revokedOtherDevice = await worker.fetch(
+    makeReq('/api/cloud/notebook', { method: 'GET', token: ownerToken }),
+    env
+  )
+  assert.equal(revokedOtherDevice.status, 401)
+
+  const currentDeviceStillValid = await worker.fetch(
+    makeReq('/api/cloud/notebook', { method: 'GET', token: recoverData.ownerToken }),
+    env
+  )
+  assert.equal(currentDeviceStillValid.status, 200)
+
+  // 5b. Orphaned photo cleanup when memo is removed on PUT /api/cloud/notebook
+  const removeMemoRes = await worker.fetch(
+    makeReq('/api/cloud/notebook', {
+      method: 'PUT',
+      token: recoverData.ownerToken,
+      body: { expectedRevision: 2, state: { ...nextState, memos: [] } }
+    }),
+    env
+  )
+  assert.equal(removeMemoRes.status, 200)
+  const afterOrphanCleanup = await (
+    await worker.fetch(
+      makeReq('/api/cloud/notebook', { method: 'GET', token: recoverData.ownerToken }),
+      env
+    )
+  ).json()
+  assert.equal(afterOrphanCleanup.state.memos.length, 0)
+  const remainingPhotos = await env.DB.prepare('SELECT memo_id, data_url FROM memo_photos WHERE notebook_id = ?')
+    .bind(initData.notebookId)
+    .all()
+  assert.equal(remainingPhotos.results.length, 0)
 
   const oldPinFail = await worker.fetch(
     makeReq('/api/cloud/recover', {
@@ -749,4 +842,102 @@ test('家族ルーム共有の公開範囲フィルタリング・双方向相�
     env
   )
   assert.equal(revokedView.status, 401)
+})
+
+test('クラウド状態確認API・列挙対策401統一・書き込み系レート制限429', async () => {
+  // 1. /api/cloud/status
+  const noDbRes = await worker.fetch(makeReq('/api/cloud/status', { method: 'GET' }), {})
+  assert.equal(noDbRes.status, 200)
+  assert.equal((await noDbRes.json()).available, false)
+
+  const env = { DB: createMockD1() }
+  const withDbRes = await worker.fetch(makeReq('/api/cloud/status', { method: 'GET' }), env)
+  assert.equal(withDbRes.status, 200)
+  assert.equal((await withDbRes.json()).available, true)
+
+  // 2. Enumeration defense: non-existent vs wrong PIN / wrong passcode return identical 401 + message
+  const initData = await (
+    await worker.fetch(
+      makeReq('/api/cloud/init', { body: { pin: '1234', name: '花子', initialState: {} } }),
+      env
+    )
+  ).json()
+
+  const recoverMissing = await worker.fetch(
+    makeReq('/api/cloud/recover', { body: { recoveryCode: 'ZZZZ-ZZZZ', pin: '9999' } }),
+    env
+  )
+  const recoverWrongPin = await worker.fetch(
+    makeReq('/api/cloud/recover', { body: { recoveryCode: initData.recoveryCode, pin: '9999' } }),
+    env
+  )
+  assert.equal(recoverMissing.status, 401)
+  assert.equal(recoverWrongPin.status, 401)
+  assert.equal((await recoverMissing.json()).error, (await recoverWrongPin.json()).error)
+
+  const shareData = await (
+    await worker.fetch(
+      makeReq('/api/cloud/share', {
+        method: 'PUT',
+        token: initData.ownerToken,
+        body: { shareEnabled: true, passcode: '4321' }
+      }),
+      env
+    )
+  ).json()
+
+  const joinMissing = await worker.fetch(
+    makeReq('/api/family-room/join', {
+      body: { shareCode: 'nonexistent12', passcode: '0000', memberName: '結子' }
+    }),
+    env
+  )
+  const joinWrongPass = await worker.fetch(
+    makeReq('/api/family-room/join', {
+      body: { shareCode: shareData.shareSettings.shareCode, passcode: '0000', memberName: '結子' }
+    }),
+    env
+  )
+  assert.equal(joinMissing.status, 401)
+  assert.equal(joinWrongPass.status, 401)
+  assert.equal((await joinMissing.json()).error, (await joinWrongPass.json()).error)
+
+  // 3. WRITE_RATE_LIMITER blocks init, photo upload, consult card, reply with 429
+  const limitedEnv = {
+    DB: env.DB,
+    WRITE_RATE_LIMITER: { limit: async () => ({ success: false }) }
+  }
+  const rlInit = await worker.fetch(
+    makeReq('/api/cloud/init', { body: { pin: '1234', name: 'テスト', initialState: {} } }),
+    limitedEnv
+  )
+  assert.equal(rlInit.status, 429)
+
+  const rlPhoto = await worker.fetch(
+    makeReq('/api/cloud/photos/m1', {
+      method: 'PUT',
+      token: initData.ownerToken,
+      body: { dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==' }
+    }),
+    limitedEnv
+  )
+  assert.equal(rlPhoto.status, 429)
+
+  const rlCard = await worker.fetch(
+    makeReq('/api/consult-cards', {
+      token: initData.ownerToken,
+      body: { topicTag: '相談', title: 'テスト', body: '本文' }
+    }),
+    limitedEnv
+  )
+  assert.equal(rlCard.status, 429)
+
+  const rlReply = await worker.fetch(
+    makeReq('/api/consult-cards/card-1/replies', {
+      token: initData.ownerToken,
+      body: { body: '返信' }
+    }),
+    limitedEnv
+  )
+  assert.equal(rlReply.status, 429)
 })

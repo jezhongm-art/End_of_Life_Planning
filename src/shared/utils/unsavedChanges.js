@@ -59,10 +59,31 @@ export function hasUnsavedSettingsChanges({
   nameInput = '',
   savedName = '',
   apiKeyInput = '',
-  savedApiKey = ''
+  savedApiKey = '',
+  currentPinInput = '',
+  newPinInput = '',
+  setupPinInput = '',
+  recoverCodeInput = '',
+  recoverPinInput = ''
 }) {
   return (
     String(nameInput || '').trim() !== String(savedName || '').trim() ||
-    String(apiKeyInput || '').trim() !== String(savedApiKey || '').trim()
+    String(apiKeyInput || '').trim() !== String(savedApiKey || '').trim() ||
+    [currentPinInput, newPinInput, setupPinInput, recoverCodeInput, recoverPinInput].some(
+      (val) => String(val || '').trim() !== ''
+    )
   )
+}
+
+export function hasUnsavedFamilyRoomChanges({
+  newTitle = '',
+  newBody = '',
+  replyDrafts = null
+}) {
+  const hasCardDraft = [newTitle, newBody].some((val) => String(val || '').trim() !== '')
+  const hasReplyDraft =
+    replyDrafts &&
+    typeof replyDrafts === 'object' &&
+    Object.values(replyDrafts).some((val) => String(val || '').trim() !== '')
+  return hasCardDraft || Boolean(hasReplyDraft)
 }

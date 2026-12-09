@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { Icon } from './SvgIcons'
 
-const ENJOY_PREFIXES = ['/wishes', '/memories', '/more']
+const ENJOY_PREFIXES = ['/wishes', '/memories']
 
 export function BottomNav() {
   const location = useLocation()

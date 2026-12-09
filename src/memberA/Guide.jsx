@@ -14,6 +14,7 @@ export default function Guide() {
   const {
     state,
     hasOwnerSession,
+    cloudApiAvailable,
     recoverCloudAccount,
     updateSettings,
     setTextSize
@@ -136,6 +137,7 @@ export default function Guide() {
                 id="guide-name-input"
                 type="text"
                 className="input"
+                maxLength={40}
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder="例：花子、たろう など"
@@ -175,7 +177,7 @@ export default function Guide() {
             )}
           </div>
 
-          {!hasOwnerSession && (
+          {!hasOwnerSession && cloudApiAvailable !== false && (
             <div style={{ textAlign: 'center', marginTop: '.9rem' }}>
               <button
                 type="button"
@@ -197,6 +199,11 @@ export default function Guide() {
           <p className="card-sub">
             以前お使いの「控えID（8文字）」と「暗証番号」を入力してください。
           </p>
+          {cloudApiAvailable === false && (
+            <p role="status" className="note" style={{ color: 'var(--rose)', fontWeight: 700, marginTop: '.55rem' }}>
+              現在ご覧の静的公開ページではクラウド引き継ぎ機能をご利用いただけません。この端末内での記録は通常どおりご利用いただけます。
+            </p>
+          )}
 
           <form onSubmit={handleRecover} style={{ marginTop: '.85rem' }}>
             <div>
@@ -242,7 +249,7 @@ export default function Guide() {
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={submitting}
+                disabled={submitting || cloudApiAvailable === false}
               >
                 {submitting ? '読み込んでいます…' : 'ノートの続きを開く'}
               </button>

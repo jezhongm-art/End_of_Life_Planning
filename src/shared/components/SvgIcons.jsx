@@ -27,11 +27,11 @@ export function SvgSprite() {
   )
 }
 
-export function Icon({ name, stroke = false, className = '' }) {
+export function Icon({ name, stroke = false, className = '', ...rest }) {
   const iconClass = stroke ? 'ic-s' : 'ic'
   const id = name.startsWith('i-') ? name : `i-${name}`
   return (
-    <svg className={`${iconClass} ${className}`.trim()} aria-hidden="true">
+    <svg className={`${iconClass} ${className}`.trim()} aria-hidden="true" {...rest}>
       <use href={`#${id}`} />
     </svg>
   )

@@ -54,8 +54,9 @@ export default function ItemList() {
     }
   }
 
-  const progressLabel =
-    progress.naCount > 0
+  const progressLabel = progress.allNa
+    ? 'すべての項目が対象外になっています'
+    : progress.naCount > 0
       ? `対象${progress.applicableCount}項目のうち ${progress.doneCount}項目完了（対象外${progress.naCount}件）`
       : `全${progress.total}項目のうち ${progress.doneCount}項目完了`
 

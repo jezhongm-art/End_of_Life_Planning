@@ -162,3 +162,28 @@ test('上流Geminiエラー時に内部エラー詳細やAPIキーをクライ�
   assert.ok(!text.includes('AIzaLeakCheck'))
   assert.ok(!text.includes('Internal upstream'))
 })
+
+test('環境変数 GEMINI_MODEL で Worker 側のモデル名を上書きできる', async () => {
+  const statusRes = await handleAiApiRequest(
+    makeRequest('/api/ai/status', { method: 'GET' }),
+    { GEMINI_API_KEY: 'AIzaTest', GEMINI_MODEL: 'gemini-3.5-flash' }
+  )
+  assert.equal(statusRes.status, 200)
+  assert.equal((await statusRes.json()).model, 'gemini-3.5-flash')
+
+  let capturedUrl = ''
+  const mockFetch = async (url) => {
+    capturedUrl = url
+    return new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: '接続できました' }] } }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )
+  }
+  const genRes = await handleAiApiRequest(
+    makeRequest('/api/ai/generate', { body: { mode: 'test' } }),
+    { GEMINI_API_KEY: 'AIzaTest', GEMINI_MODEL: 'gemini-3.5-flash' },
+    mockFetch
+  )
+  assert.equal(genRes.status, 200)
+  assert.ok(capturedUrl.includes('/models/gemini-3.5-flash:generateContent'))
+})

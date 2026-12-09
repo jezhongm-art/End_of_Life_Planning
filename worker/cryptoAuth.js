@@ -5,6 +5,7 @@ const SHARE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
 const PBKDF2_ITERATIONS = 100000
 const OWNER_SESSION_TTL_MS = 180 * 24 * 60 * 60 * 1000
 const FAMILY_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000
+const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000
 
 const encoder = new TextEncoder()
 
@@ -194,6 +195,7 @@ export async function authenticateSession(request, env, allowedRoles = ['owner']
         s.member_name,
         s.share_code_version,
         s.expires_at,
+        s.last_used_at,
         n.id AS n_id,
         n.recovery_code,
         n.pin_hash,
@@ -248,12 +250,22 @@ export async function authenticateSession(request, env, allowedRoles = ['owner']
     }
   }
 
-  const nextTtl = row.role === 'owner' ? OWNER_SESSION_TTL_MS : FAMILY_SESSION_TTL_MS
-  const nowIso = new Date(now).toISOString()
-  await env.DB
-    .prepare('UPDATE notebook_sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?')
-    .bind(nowIso, now + nextTtl, tokenHash)
-    .run()
+  const lastUsedMs = row.last_used_at ? Date.parse(row.last_used_at) : NaN
+  const needsTouch = !Number.isFinite(lastUsedMs) || now - lastUsedMs >= SESSION_TOUCH_INTERVAL_MS
+  if (needsTouch) {
+    const nextTtl = row.role === 'owner' ? OWNER_SESSION_TTL_MS : FAMILY_SESSION_TTL_MS
+    const nowIso = new Date(now).toISOString()
+    await env.DB
+      .prepare('UPDATE notebook_sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?')
+      .bind(nowIso, now + nextTtl, tokenHash)
+      .run()
+    // 1時間ごとのセッション延長タイミングで期限切れレコードも間引き掃除する
+    await env.DB
+      .prepare('DELETE FROM notebook_sessions WHERE expires_at <= ?')
+      .bind(now)
+      .run()
+      .catch(() => {})
+  }
 
   return {
     ok: true,

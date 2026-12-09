@@ -194,8 +194,8 @@ async function handleJoinFamilyRoom(request, env) {
 
   if (!row || Number(row.share_enabled) !== 1 || !row.share_passcode_hash) {
     return jsonResponse(
-      { ok: false, error: '家族ルームが見つからないか、現在公開が停止されています。' },
-      404
+      { ok: false, error: '招待コードまたは合言葉が正しくありません。' },
+      401
     )
   }
 
@@ -235,7 +235,7 @@ async function handleJoinFamilyRoom(request, env) {
     return jsonResponse(
       {
         ok: false,
-        error: `合言葉が正しくありません。（あと${MAX_FAILED_ATTEMPTS - nextAttempts}回間違えると15分間ロックされます）`
+        error: '招待コードまたは合言葉が正しくありません。'
       },
       401
     )
@@ -276,6 +276,9 @@ async function handleGetFamilyRoomView(request, env) {
 }
 
 async function handleCreateConsultCard(request, env) {
+  const rlRes = await checkRateLimit(env?.WRITE_RATE_LIMITER, request, 'consult_card_rate_limited')
+  if (rlRes) return rlRes
+
   const auth = await authenticateSession(request, env, ['owner', 'family'])
   if (!auth.ok) return auth.response
 
@@ -351,6 +354,9 @@ async function handleCreateConsultCard(request, env) {
 }
 
 async function handleCreateReply(request, env, cardId) {
+  const rlRes = await checkRateLimit(env?.WRITE_RATE_LIMITER, request, 'consult_reply_rate_limited')
+  if (rlRes) return rlRes
+
   const auth = await authenticateSession(request, env, ['owner', 'family'])
   if (!auth.ok) return auth.response
 

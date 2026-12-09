@@ -98,7 +98,6 @@ export function defaultState() {
     textSize: '2',
     priority: 'money',
     items: makeBlankItems(),
-    topics: { money: true, medical: true, house: false, grave: false, family: false, pet: false },
     quizAnswers: {},
     quizDone: false,
     quizPreview: false,
@@ -106,13 +105,7 @@ export function defaultState() {
     wishes: [],
     rewardWishId: null,
     memos: [],
-    talkLogs: [],
-    rewardConsult: {
-      status: 'none',
-      wishText: '',
-      message: '',
-      replyText: ''
-    }
+    talkLogs: []
   }
 }
 
@@ -140,6 +133,7 @@ export function sampleState() {
     q_digital_1: 'using',
     q_grave_1: 'has_wish_untalked',
     q_belongings_1: 'not_started',
+    q_pet_1: 'none',
     q_family_2: 'rarely'
   }
   s.quizDone = true
@@ -159,12 +153,6 @@ export function sampleState() {
       memo: 'まずは通帳の場所から整理していくことになった。'
     }
   ]
-  s.rewardConsult = {
-    status: 'pending',
-    wishText: '温泉旅行にゆっくり行く',
-    message: '「医療・介護の希望」と「終活ノート」が終わりました！区切りのお祝いに、温泉旅行を相談したいです。',
-    replyText: ''
-  }
   s.analysis = computeAnalysisFromAnswers(s.quizAnswers, s.items)
   return s
 }
@@ -196,7 +184,8 @@ export function normalizeLoadedState(parsed) {
   merged.quizAnswers = migrateQuizAnswers(parsed?.quizAnswers)
   merged.quizDone = Boolean(parsed?.quizDone)
   merged.quizPreview = Boolean(parsed?.quizPreview || (!parsed?.quizDone && parsed?.analysis))
-  merged.rewardConsult = { ...base.rewardConsult, ...(parsed?.rewardConsult || {}) }
+  delete merged.topics
+  delete merged.rewardConsult
 
   // 達成済みまたは存在しないごほうび目標が居座らないよう補正
   if (merged.rewardWishId) {
@@ -363,7 +352,8 @@ export function computeHomeProgress(state) {
 
   const applicableItems = ITEMS.filter((it) => (state.items[it.id]?.state || 'notyet') !== 'na')
   const done = applicableItems.filter((it) => (state.items[it.id]?.state || 'notyet') === 'done')
-  const pct = applicableItems.length ? Math.round((done.length / applicableItems.length) * 100) : 100
+  const allNa = applicableItems.length === 0
+  const pct = allNa ? 0 : Math.round((done.length / applicableItems.length) * 100)
 
   const liveAnalysis =
     state.quizDone || state.quizPreview
@@ -378,6 +368,7 @@ export function computeHomeProgress(state) {
     applicableCount: applicableItems.length,
     doneCount: done.length,
     naCount: countByState.na,
+    allNa,
     pct,
     countByState,
     nextItem

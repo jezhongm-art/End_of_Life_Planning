@@ -1,5 +1,9 @@
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
-export const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
+export function buildGeminiEndpoint(model = GEMINI_MODEL) {
+  const safeModel = String(model || '').trim() || GEMINI_MODEL
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(safeModel)}:generateContent`
+}
+export const GEMINI_ENDPOINT = buildGeminiEndpoint(GEMINI_MODEL)
 
 export const AI_LIMITS = {
   maxBodyBytes: 16 * 1024,

@@ -24,7 +24,7 @@ export const DEFAULT_SHARED_SCOPES = {
 }
 
 const MAX_STATE_BYTES = 256 * 1024
-const MAX_INIT_BODY_BYTES = 1536 * 1024
+const MAX_INIT_BODY_BYTES = MAX_STATE_BYTES + 16384
 const MAX_PHOTO_BYTES = 250 * 1024
 const MAX_PHOTOS_PER_NOTEBOOK = 50
 const MAX_FAILED_ATTEMPTS = 5
@@ -205,18 +205,21 @@ async function allocateUniqueRecoveryCode(db) {
 }
 
 async function handleInit(request, env) {
+  const rlRes = await checkRateLimit(env?.WRITE_RATE_LIMITER, request, 'cloud_init_rate_limited')
+  if (rlRes) return rlRes
+
   const bodyRes = await readBoundedJson(request, MAX_INIT_BODY_BYTES)
   if (!bodyRes.ok) {
     return jsonResponse({ ok: false, error: bodyRes.error }, bodyRes.status)
   }
 
-  const { pin, name, textSize, initialState, photos } = bodyRes.data
+  const { pin, name, textSize, initialState } = bodyRes.data
   if (!isValidPin(pin)) {
     return jsonResponse({ ok: false, error: '暗証番号は4〜6桁の数字で入力してください。' }, 400)
   }
 
   const baseState = initialState && typeof initialState === 'object' ? initialState : defaultState()
-  const { cleanState, extractedPhotos } = stripPhotosFromState({
+  const { cleanState } = stripPhotosFromState({
     ...baseState,
     name: typeof name === 'string' ? name.trim().slice(0, 40) : baseState.name || '',
     textSize: ['1', '2', '3'].includes(textSize) ? textSize : baseState.textSize || '2',
@@ -228,82 +231,35 @@ async function handleInit(request, env) {
     return jsonResponse({ ok: false, error: stateCheck.error }, 413)
   }
 
-  // explicit photos array overrides or supplements extracted ones
-  const photoMap = new Map()
-  for (const p of extractedPhotos) {
-    photoMap.set(p.memoId, p.dataUrl)
-  }
-  if (Array.isArray(photos)) {
-    for (const p of photos) {
-      if (p?.memoId && typeof p?.dataUrl === 'string') {
-        photoMap.set(String(p.memoId), p.dataUrl)
-      }
-    }
-  }
-
-  if (photoMap.size > MAX_PHOTOS_PER_NOTEBOOK) {
-    return jsonResponse(
-      { ok: false, error: `写真は1冊につき最大${MAX_PHOTOS_PER_NOTEBOOK}枚まで保存できます。` },
-      400
-    )
-  }
-
-  const validatedPhotos = []
-  for (const [memoId, dataUrl] of photoMap.entries()) {
-    const v = validatePhotoDataUrl(dataUrl)
-    if (!v.ok) {
-      return jsonResponse({ ok: false, error: v.error }, v.status)
-    }
-    validatedPhotos.push({ memoId, dataUrl, byteLength: v.byteLength })
-  }
-
   const notebookId = crypto.randomUUID()
   const recoveryCode = await allocateUniqueRecoveryCode(env.DB)
   const { hashHex, saltHex } = await hashPin(pin)
   const nowIso = new Date().toISOString()
 
-  const statements = [
-    env.DB
-      .prepare(
-        `INSERT INTO notebooks (
-          id, recovery_code, pin_hash, pin_salt, state_json, revision,
-          share_enabled, shared_scopes_json, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`
-      )
-      .bind(
-        notebookId,
-        recoveryCode,
-        hashHex,
-        saltHex,
-        stateCheck.json,
-        JSON.stringify(DEFAULT_SHARED_SCOPES),
-        nowIso,
-        nowIso
-      )
-  ]
-
-  for (const vp of validatedPhotos) {
-    statements.push(
-      env.DB
-        .prepare(
-          `INSERT INTO memo_photos (notebook_id, memo_id, data_url, byte_length, updated_at)
-           VALUES (?, ?, ?, ?, ?)`
-        )
-        .bind(notebookId, vp.memoId, vp.dataUrl, vp.byteLength, nowIso)
+  await env.DB
+    .prepare(
+      `INSERT INTO notebooks (
+        id, recovery_code, pin_hash, pin_salt, state_json, revision,
+        share_enabled, shared_scopes_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`
     )
-  }
+    .bind(
+      notebookId,
+      recoveryCode,
+      hashHex,
+      saltHex,
+      stateCheck.json,
+      JSON.stringify(DEFAULT_SHARED_SCOPES),
+      nowIso,
+      nowIso
+    )
+    .run()
 
-  await env.DB.batch(statements)
   const { rawToken } = await createSessionRecord(env.DB, {
     notebookId,
     role: 'owner',
     memberName: cleanState.name || 'ご本人'
   })
-
-  const hydratedState = hydratePhotosIntoState(
-    cleanState,
-    validatedPhotos.map((p) => ({ memo_id: p.memoId, data_url: p.dataUrl }))
-  )
 
   return jsonResponse(
     {
@@ -312,7 +268,7 @@ async function handleInit(request, env) {
       recoveryCode,
       ownerToken: rawToken,
       revision: 1,
-      state: hydratedState,
+      state: cleanState,
       shareSettings: {
         shareEnabled: false,
         shareCode: null,
@@ -390,7 +346,7 @@ async function handleRecover(request, env) {
     return jsonResponse(
       {
         ok: false,
-        error: `控えIDまたは暗証番号が正しくありません。（あと${MAX_FAILED_ATTEMPTS - nextAttempts}回間違えると15分間ロックされます）`
+        error: '控えIDまたは暗証番号が正しくありません。'
       },
       401
     )
@@ -502,6 +458,20 @@ async function handlePutNotebook(request, env) {
     )
   }
 
+  const keepMemoIds = (cleanState.memos || []).map((m) => String(m.id)).filter(Boolean)
+  if (keepMemoIds.length === 0) {
+    await env.DB
+      .prepare('DELETE FROM memo_photos WHERE notebook_id = ?')
+      .bind(auth.session.notebookId)
+      .run()
+  } else {
+    const placeholders = keepMemoIds.map(() => '?').join(', ')
+    await env.DB
+      .prepare(`DELETE FROM memo_photos WHERE notebook_id = ? AND memo_id NOT IN (${placeholders})`)
+      .bind(auth.session.notebookId, ...keepMemoIds)
+      .run()
+  }
+
   return jsonResponse({
     ok: true,
     revision: expectedRevision + 1,
@@ -510,6 +480,9 @@ async function handlePutNotebook(request, env) {
 }
 
 async function handleUpsertPhoto(request, env, memoId) {
+  const rlRes = await checkRateLimit(env?.WRITE_RATE_LIMITER, request, 'cloud_photo_rate_limited')
+  if (rlRes) return rlRes
+
   const auth = await authenticateSession(request, env, ['owner'])
   if (!auth.ok) return auth.response
 
@@ -601,6 +574,11 @@ async function handleChangePin(request, env) {
     .bind(hashHex, saltHex, nowIso, auth.session.notebookId)
     .run()
 
+  await env.DB
+    .prepare("DELETE FROM notebook_sessions WHERE notebook_id = ? AND role = 'owner' AND token_hash != ?")
+    .bind(auth.session.notebookId, auth.session.tokenHash)
+    .run()
+
   return jsonResponse({ ok: true, updatedAt: nowIso })
 }
 
@@ -619,6 +597,13 @@ async function handleDeleteNotebook(request, env) {
 export async function handleCloudNotebookRequest(request, env) {
   const url = new URL(request.url)
   const path = url.pathname
+
+  if (path === '/api/cloud/status') {
+    if (request.method !== 'GET') {
+      return jsonResponse({ ok: false, error: '許可されていないメソッドです。' }, 405, { Allow: 'GET' })
+    }
+    return jsonResponse({ ok: true, available: Boolean(env?.DB) })
+  }
 
   if (!env?.DB) {
     return jsonResponse({ ok: false, error: 'クラウドデータベースの設定がまだ完了していません。' }, 503)

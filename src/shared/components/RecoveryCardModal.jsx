@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { AccessibleDialog } from './AccessibleDialog'
-import { generateQrSvgString } from '../utils/qrCodeSvg'
+import { generateQrDataUrl } from '../utils/qrCodeSvg'
 
 export function RecoveryCardModal({
   isOpen,
@@ -10,7 +10,7 @@ export function RecoveryCardModal({
   ownerName = '',
   onToast
 }) {
-  const [qrSvg, setQrSvg] = useState('')
+  const [qrDataUrl, setQrDataUrl] = useState('')
 
   const isInvite = mode === 'invite'
   const baseUrl =
@@ -26,15 +26,15 @@ export function RecoveryCardModal({
   useEffect(() => {
     let active = true
     if (!isOpen || !targetUrl) {
-      setQrSvg('')
+      setQrDataUrl('')
       return undefined
     }
-    generateQrSvgString(targetUrl, { width: 200 })
-      .then((svg) => {
-        if (active) setQrSvg(svg)
+    generateQrDataUrl(targetUrl, { width: 200 })
+      .then((dataUrl) => {
+        if (active) setQrDataUrl(dataUrl)
       })
       .catch(() => {
-        if (active) setQrSvg('')
+        if (active) setQrDataUrl('')
       })
     return () => {
       active = false
@@ -90,12 +90,14 @@ export function RecoveryCardModal({
           </span>
         </div>
 
-        {qrSvg && (
+        {qrDataUrl && (
           <div className="qr-wrap">
-            <div
+            <img
+              src={qrDataUrl}
+              alt={isInvite ? '家族ルーム招待リンクのQRコード' : '引き継ぎ用リンクのQRコード'}
               className="qr-svg-box"
-              aria-hidden="true"
-              dangerouslySetInnerHTML={{ __html: qrSvg }}
+              width={200}
+              height={200}
             />
             <p className="note" style={{ textAlign: 'center', fontSize: '.82rem', marginTop: '.35rem' }}>
               スマートフォンのカメラで読み取っても開けます

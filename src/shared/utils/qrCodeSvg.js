@@ -1,9 +1,8 @@
 import QRCode from 'qrcode'
 
-export async function generateQrSvgString(text, { width = 220 } = {}) {
+export async function generateQrDataUrl(text, { width = 220 } = {}) {
   if (!text) return ''
-  return QRCode.toString(String(text), {
-    type: 'svg',
+  return QRCode.toDataURL(String(text), {
     margin: 2,
     width,
     color: {

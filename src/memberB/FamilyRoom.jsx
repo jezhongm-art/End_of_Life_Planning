@@ -3,7 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import { ITEMS } from './items'
 import { StatusBadge } from './StatusBadge'
 import { ProgressBar } from '../shared/components/ProgressBar'
+import { UnsavedChangesDialog } from '../shared/components/UnsavedChangesDialog'
 import { useApp } from '../shared/context/AppContext'
+import { hasUnsavedFamilyRoomChanges } from '../shared/utils/unsavedChanges'
+import { useUnsavedChangesGuard } from '../shared/utils/useUnsavedChangesGuard'
 import {
   clearFamilySession,
   createConsultCard,
@@ -59,6 +62,17 @@ export default function FamilyRoom() {
   const [quickSendingKey, setQuickSendingKey] = useState(null)
   const [replyDrafts, setReplyDrafts] = useState({})
   const [sendingReplyId, setSendingReplyId] = useState(null)
+
+  const isDirty = Boolean(
+    familySession &&
+      roomData &&
+      hasUnsavedFamilyRoomChanges({
+        newTitle,
+        newBody,
+        replyDrafts
+      })
+  )
+  const guard = useUnsavedChangesGuard(isDirty)
 
   const applyInitialTab = useCallback((data) => {
     if (!hasInitializedTabRef.current && data) {
@@ -344,7 +358,8 @@ export default function FamilyRoom() {
   const doneCount = scopes.items
     ? applicableItems.filter((it) => roomData.items?.[it.id]?.state === 'done').length
     : 0
-  const pct = applicableItems.length ? Math.round((doneCount / applicableItems.length) * 100) : 100
+  const allNa = scopes.items && applicableItems.length === 0
+  const pct = applicableItems.length ? Math.round((doneCount / applicableItems.length) * 100) : 0
 
   return (
     <div className="screen-anim">
@@ -564,9 +579,11 @@ export default function FamilyRoom() {
                 <span className="big-num" style={{ fontSize: '1.35rem' }}>{pct}%</span>
               </div>
               <p className="card-sub">
-                {applicableItems.length < ITEMS.length
-                  ? `対象${applicableItems.length}項目中 ${doneCount}項目完了`
-                  : `${ITEMS.length}項目中 ${doneCount}項目完了`}
+                {allNa
+                  ? 'すべての項目が対象外になっています'
+                  : applicableItems.length < ITEMS.length
+                    ? `対象${applicableItems.length}項目中 ${doneCount}項目完了`
+                    : `${ITEMS.length}項目中 ${doneCount}項目完了`}
               </p>
               <ProgressBar pct={pct} showPct={false} />
 
@@ -795,6 +812,7 @@ export default function FamilyRoom() {
           )}
         </div>
       )}
+      <UnsavedChangesDialog {...guard.dialogProps} />
     </div>
   )
 }

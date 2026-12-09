@@ -72,9 +72,6 @@ export default function Memories() {
 
   const handleSelectCat = (idx) => {
     setSelectedCatIdx(idx)
-    if (!editingMemoId) {
-      setTitleInput(MEMO_QUESTIONS[idx].q)
-    }
   }
 
   const handleSwitchTab = (nextTab) => {
@@ -85,9 +82,6 @@ export default function Memories() {
         setActiveTab('album')
       })
       return
-    }
-    if (!editingMemoId && !titleInput) {
-      setTitleInput(activeQuestion.q)
     }
     setActiveTab('write')
   }
@@ -427,7 +421,7 @@ export default function Memories() {
                       className="sr-only"
                       onChange={handleFileChange}
                     />
-                    <Icon name="clip" style={{ width: '1.4rem', height: '1.4rem', color: 'var(--brand)' }} />
+                    <Icon name="photo" style={{ width: '1.4rem', height: '1.4rem', color: 'var(--brand)' }} />
                     <span style={{ fontWeight: 700, fontSize: '.95rem' }}>写真を追加する</span>
                     <span style={{ fontSize: '.82rem', color: 'var(--muted)' }}>
                       カメラで撮影するか、保存されている写真を選べます

@@ -9,7 +9,7 @@ import { Icon } from '../shared/components/SvgIcons'
 import { ConsultationLinks } from '../shared/components/ConsultationLinks'
 
 export default function SurveyResult() {
-  const { state, setItemPriority, addAndSetRewardWish, calcProgress } = useApp()
+  const { state, setItemPriority, updateItemStatus, addAndSetRewardWish, calcProgress } = useApp()
 
   const analysis = resolveLatestAnalysis(state)
   const progress = calcProgress()
@@ -56,6 +56,13 @@ export default function SurveyResult() {
   const unconfirmedItems = (analysis?.unconfirmed || [])
     .map((id) => ITEMS.find((it) => it.id === id))
     .filter(Boolean)
+
+  const naSuggestItems = (analysis?.naSuggest || [])
+    .map((entry) => {
+      const item = ITEMS.find((it) => it.id === entry.id)
+      return { ...entry, item }
+    })
+    .filter((entry) => !!entry.item && (state.items[entry.item.id]?.state || 'notyet') !== 'na')
 
   const topPick = pickPriorityItem(analysis, state.items, state.priority)
   const otherNewlyItems = newlyItems.filter((n) => n.item.id !== topPick?.item?.id)
@@ -309,6 +316,39 @@ export default function SurveyResult() {
               <p className="note" style={{ marginTop: '.25rem' }}>
                 {unconfirmedItems.map((it) => it.title).join('、')}
               </p>
+            </div>
+          )}
+
+          {naSuggestItems.length > 0 && (
+            <div style={{ marginTop: '1rem', paddingTop: '.85rem', borderTop: '1px solid var(--line)' }}>
+              <p className="card-sub" style={{ fontWeight: 700, marginTop: 0 }}>
+                対象外の候補（{naSuggestItems.length}件）
+              </p>
+              {naSuggestItems.map(({ item, reason }) => (
+                <div
+                  key={item.id}
+                  style={{
+                    marginTop: '.45rem',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '.5rem',
+                    flexWrap: 'wrap'
+                  }}
+                >
+                  <div>
+                    <strong style={{ fontSize: '.94rem' }}>{item.title}</strong>
+                    {reason && <p className="note" style={{ marginTop: '.1rem' }}>{reason}</p>}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={() => updateItemStatus(item.id, 'na')}
+                  >
+                    対象外にする
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 

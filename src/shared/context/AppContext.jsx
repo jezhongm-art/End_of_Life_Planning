@@ -25,6 +25,7 @@ import {
 } from '../utils/geminiClient'
 import {
   changeCloudPin,
+  checkCloudStatus,
   clearOwnerSession,
   createConsultCard,
   deleteCloudNotebook,
@@ -44,6 +45,7 @@ import {
 
 const STORAGE_KEY = 'shukatsu_michishirube_react_v1'
 const FAMILY_SEEN_KEY = 'shukatsu_family_seen_at_v1'
+const SYNC_META_KEY = 'shukatsu_cloud_sync_meta_v1'
 const DEFAULT_SHARE_SETTINGS = {
   shareEnabled: false,
   shareCode: null,
@@ -90,15 +92,53 @@ function classifyStorageError(err) {
   }
 }
 
-function hasMeaningfulState(s) {
-  if (!s) return false
-  if (s.seenGuide || s.quizDone || s.quizPreview) return true
-  if (Object.keys(s.quizAnswers || {}).length > 0) return true
-  if ((s.wishes || []).length > 0) return true
-  if ((s.memos || []).length > 0) return true
-  if ((s.talkLogs || []).length > 0) return true
-  if (String(s.name || '').trim() !== '') return true
-  return Object.values(s.items || {}).some((it) => it?.state && it.state !== 'notyet')
+function readSyncMeta() {
+  try {
+    const raw = localStorage.getItem(SYNC_META_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return null
+    const ops = new Map()
+    if (Array.isArray(parsed.pendingPhotoOps)) {
+      parsed.pendingPhotoOps.forEach((entry) => {
+        if (Array.isArray(entry) && entry[0] && (entry[1]?.type === 'put' || entry[1]?.type === 'delete')) {
+          ops.set(String(entry[0]), { type: entry[1].type })
+        }
+      })
+    }
+    return {
+      revision: Number.isInteger(parsed.revision) && parsed.revision >= 1 ? parsed.revision : 1,
+      dirty: Boolean(parsed.dirty),
+      pendingPhotoOps: ops,
+      localUpdatedAt: typeof parsed.localUpdatedAt === 'string' ? parsed.localUpdatedAt : null
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeSyncMeta(meta) {
+  try {
+    if (!meta) {
+      localStorage.removeItem(SYNC_META_KEY)
+      return
+    }
+    const serializedOps = Array.from(meta.pendingPhotoOps.entries()).map(([memoId, op]) => [
+      String(memoId),
+      { type: op.type }
+    ])
+    localStorage.setItem(
+      SYNC_META_KEY,
+      JSON.stringify({
+        revision: meta.revision,
+        dirty: Boolean(meta.dirty),
+        pendingPhotoOps: serializedOps,
+        localUpdatedAt: meta.localUpdatedAt || null
+      })
+    )
+  } catch {
+    // ignore storage quota errors for metadata
+  }
 }
 
 function readInitialState() {
@@ -109,19 +149,17 @@ function readInitialState() {
       const normalized = normalizeLoadedState(parsed)
       return {
         state: normalized,
-        loadError: null,
-        hasLegacyData: hasMeaningfulState(normalized)
+        loadError: null
       }
     }
   } catch (e) {
     console.warn('Failed to load localStorage', e)
     return {
       state: defaultState(),
-      loadError: '保存データの読み込みに失敗したため、初期状態で表示しています。',
-      hasLegacyData: false
+      loadError: '保存データの読み込みに失敗したため、初期状態で表示しています。'
     }
   }
-  return { state: defaultState(), loadError: null, hasLegacyData: false }
+  return { state: defaultState(), loadError: null }
 }
 
 function withSyncedAnalysis(prev, nextItems) {
@@ -136,14 +174,13 @@ function withSyncedAnalysis(prev, nextItems) {
 export function AppProvider({ children }) {
   const [initial] = useState(() => readInitialState())
   const [initialSession] = useState(() => getOwnerSession())
+  const [initialSyncMeta] = useState(() => (initialSession?.token ? readSyncMeta() : null))
 
   const [loadError, setLoadError] = useState(initial.loadError)
   const [state, setState] = useState(initial.state)
-  const [hasLegacyData, setHasLegacyData] = useState(
-    !initialSession && initial.hasLegacyData
-  )
 
   const [ownerSession, setOwnerSessionState] = useState(initialSession)
+  const [cloudApiAvailable, setCloudApiAvailable] = useState(null)
   const [cloudStatus, setCloudStatus] = useState(
     initialSession ? 'loading' : 'uninitialized'
   )
@@ -176,11 +213,25 @@ export function AppProvider({ children }) {
   const latestStateRef = useRef(state)
   const ownerSessionRef = useRef(ownerSession)
   const cloudStatusRef = useRef(cloudStatus)
-  const revisionRef = useRef(1)
-  const dirtyRef = useRef(false)
+  const revisionRef = useRef(initialSyncMeta?.revision || 1)
+  const dirtyRef = useRef(Boolean(initialSyncMeta?.dirty))
+  const localUpdatedAtRef = useRef(initialSyncMeta?.localUpdatedAt || null)
   const syncTimerRef = useRef(null)
   const inFlightSyncRef = useRef(false)
-  const pendingPhotoOpsRef = useRef(new Map())
+  const pendingPhotoOpsRef = useRef(initialSyncMeta?.pendingPhotoOps || new Map())
+
+  const persistSyncMeta = useCallback(() => {
+    if (!ownerSessionRef.current?.token) {
+      writeSyncMeta(null)
+      return
+    }
+    writeSyncMeta({
+      revision: revisionRef.current,
+      dirty: dirtyRef.current,
+      pendingPhotoOps: pendingPhotoOpsRef.current,
+      localUpdatedAt: localUpdatedAtRef.current
+    })
+  }, [])
 
   const [apiKey, setApiKey] = useState(() => getStoredApiKey())
   const [serverAiAvailable, setServerAiAvailable] = useState(false)
@@ -205,6 +256,11 @@ export function AppProvider({ children }) {
     checkServerAiStatus().then((res) => {
       if (active) {
         setServerAiAvailable(Boolean(res?.available))
+      }
+    })
+    checkCloudStatus().then((res) => {
+      if (active) {
+        setCloudApiAvailable(Boolean(res?.available))
       }
     })
     return () => {
@@ -246,9 +302,12 @@ export function AppProvider({ children }) {
       const normalized = normalizeLoadedState(res.state || defaultState())
       revisionRef.current = Number(res.revision) || 1
       dirtyRef.current = false
+      pendingPhotoOpsRef.current.clear()
+      localUpdatedAtRef.current = res.updatedAt || null
       latestStateRef.current = normalized
       setState(normalized)
       writeLocalCache(normalized)
+      persistSyncMeta()
 
       if (res.shareSettings) {
         setShareSettings(res.shareSettings)
@@ -272,7 +331,7 @@ export function AppProvider({ children }) {
       setConflictData(null)
       setCloudStatus('synced')
     },
-    [writeLocalCache]
+    [persistSyncMeta, writeLocalCache]
   )
 
   const handleUnauthorized = useCallback(() => {
@@ -282,6 +341,8 @@ export function AppProvider({ children }) {
     }
     dirtyRef.current = false
     pendingPhotoOpsRef.current.clear()
+    localUpdatedAtRef.current = null
+    writeSyncMeta(null)
     clearOwnerSession()
     setOwnerSessionState(null)
     setCloudStatus('uninitialized')
@@ -306,20 +367,28 @@ export function AppProvider({ children }) {
         for (const [memoId, op] of photoEntries) {
           pendingPhotoOpsRef.current.delete(memoId)
           try {
-            if (op.type === 'put' && op.dataUrl) {
-              await uploadMemoPhoto(session.token, memoId, op.dataUrl)
+            if (op.type === 'put') {
+              const dataUrl =
+                op.dataUrl ||
+                latestStateRef.current.memos.find((m) => String(m.id) === String(memoId))?.image ||
+                null
+              if (dataUrl) {
+                await uploadMemoPhoto(session.token, memoId, dataUrl)
+              }
             } else if (op.type === 'delete') {
               await deleteMemoPhoto(session.token, memoId)
             }
+            persistSyncMeta()
           } catch (err) {
             if (err?.status === 401) {
               handleUnauthorized()
               return false
             }
-            // Re-queue transient network error; drop oversized error after warning
+            // Re-queue transient network error; drop invalid/oversized payload after warning
             if (err?.status !== 413 && err?.status !== 400) {
               pendingPhotoOpsRef.current.set(memoId, op)
             }
+            persistSyncMeta()
             setCloudStatus('error')
             setCloudError(err?.message || '写真の保存に失敗しました。')
             return false
@@ -339,7 +408,10 @@ export function AppProvider({ children }) {
             state: snapshot
           })
           revisionRef.current = Number(res.revision) || revisionRef.current + 1
-          setLastSyncedAt(res.updatedAt || new Date().toISOString())
+          const syncedAt = res.updatedAt || new Date().toISOString()
+          localUpdatedAtRef.current = syncedAt
+          setLastSyncedAt(syncedAt)
+          persistSyncMeta()
         } catch (err) {
           if (err?.status === 401) {
             handleUnauthorized()
@@ -347,16 +419,19 @@ export function AppProvider({ children }) {
           }
           if (err?.status === 409) {
             dirtyRef.current = true
+            persistSyncMeta()
             setConflictData({
               serverRevision: Number(err.data?.revision) || revisionRef.current + 1,
               serverState: normalizeLoadedState(err.data?.state || defaultState()),
-              updatedAt: err.data?.updatedAt || null
+              updatedAt: err.data?.updatedAt || null,
+              localUpdatedAt: localUpdatedAtRef.current
             })
             setCloudStatus('conflict')
             setCloudError(err.message)
             return false
           }
           dirtyRef.current = true
+          persistSyncMeta()
           setCloudStatus('error')
           setCloudError(err?.message || '保存に失敗しました。')
           return false
@@ -367,17 +442,20 @@ export function AppProvider({ children }) {
         }
       }
 
+      persistSyncMeta()
       setCloudStatus('synced')
       setCloudError(null)
       return true
     } finally {
       inFlightSyncRef.current = false
     }
-  }, [handleUnauthorized])
+  }, [handleUnauthorized, persistSyncMeta])
 
   const scheduleCloudSync = useCallback(() => {
     if (!ownerSessionRef.current?.token) return
     dirtyRef.current = true
+    localUpdatedAtRef.current = new Date().toISOString()
+    persistSyncMeta()
     if (cloudStatusRef.current !== 'conflict') {
       setCloudStatus('saving')
     }
@@ -388,7 +466,7 @@ export function AppProvider({ children }) {
       syncTimerRef.current = null
       flushCloudSync()
     }, 350)
-  }, [flushCloudSync])
+  }, [flushCloudSync, persistSyncMeta])
 
   // Initial load from D1 + sync on tab visibility return
   const loadFromCloud = useCallback(
@@ -398,6 +476,15 @@ export function AppProvider({ children }) {
       if (!silent) {
         setCloudStatus('loading')
       }
+
+      // リロード・オフライン復帰時に未同期のローカル変更が残っていれば、上書きせず先に同期・競合確認を行う
+      if (!silent && (dirtyRef.current || pendingPhotoOpsRef.current.size > 0)) {
+        const flushed = await flushCloudSync()
+        if (!flushed) {
+          return false
+        }
+      }
+
       try {
         const res = await fetchCloudNotebook(session.token)
         if (
@@ -424,7 +511,7 @@ export function AppProvider({ children }) {
         return false
       }
     },
-    [applyServerSnapshot, handleUnauthorized]
+    [applyServerSnapshot, flushCloudSync, handleUnauthorized]
   )
 
   useEffect(() => {
@@ -505,25 +592,6 @@ export function AppProvider({ children }) {
     return true
   }
 
-  const syncCloudNow = async () => {
-    if (!ownerSessionRef.current?.token) return false
-    if (syncTimerRef.current) {
-      clearTimeout(syncTimerRef.current)
-      syncTimerRef.current = null
-    }
-    if (dirtyRef.current || pendingPhotoOpsRef.current.size > 0) {
-      const ok = await flushCloudSync()
-      if (ok) {
-        await loadFromCloud({ silent: true })
-        toast('最新の状態に更新しました')
-      }
-      return ok
-    }
-    const ok = await loadFromCloud({ silent: false })
-    if (ok) toast('最新の記録を読み込みました')
-    return ok
-  }
-
   const createCloudAccount = async ({ pin, name, textSize, importLocalData = true }) => {
     const base = importLocalData ? latestStateRef.current : defaultState()
     const trimmedName = String(name || '').trim()
@@ -538,12 +606,12 @@ export function AppProvider({ children }) {
       .filter((m) => typeof m.image === 'string' && m.image.startsWith('data:image/'))
       .map((m) => ({ memoId: String(m.id), dataUrl: m.image }))
 
+    // /api/cloud/init はテキスト状態のみ登録し、写真は続けて1枚ずつアップロードする
     const res = await initCloudNotebook({
       pin,
       name: targetState.name,
       textSize: targetState.textSize,
-      initialState: targetState,
-      photos
+      initialState: targetState
     })
 
     const newSession = {
@@ -554,8 +622,38 @@ export function AppProvider({ children }) {
     saveOwnerSession(newSession)
     ownerSessionRef.current = newSession
     setOwnerSessionState(newSession)
-    setHasLegacyData(false)
-    applyServerSnapshot(res)
+
+    // テキスト登録結果を反映しつつ、ローカルにある写真を保持して1枚ずつ送信する
+    const photoMap = new Map(photos.map((p) => [p.memoId, p.dataUrl]))
+    const normalizedResState = normalizeLoadedState(res.state || targetState)
+    const mergedState = {
+      ...normalizedResState,
+      memos: (normalizedResState.memos || []).map((m) => ({
+        ...m,
+        image: photoMap.get(String(m.id)) || null
+      }))
+    }
+    applyServerSnapshot({ ...res, state: mergedState })
+
+    let failedPhotos = 0
+    for (const p of photos) {
+      try {
+        await uploadMemoPhoto(res.ownerToken, p.memoId, p.dataUrl)
+      } catch (err) {
+        failedPhotos += 1
+        if (err?.status !== 413 && err?.status !== 400) {
+          pendingPhotoOpsRef.current.set(p.memoId, { type: 'put', dataUrl: p.dataUrl })
+        }
+      }
+    }
+    if (failedPhotos > 0) {
+      persistSyncMeta()
+      setCloudStatus('error')
+      setCloudError(
+        `一部の写真（${failedPhotos}枚）のアップロードに失敗しました。「もう一度保存を試す」で再送できます。`
+      )
+    }
+
     return { ok: true, recoveryCode: res.recoveryCode }
   }
 
@@ -569,7 +667,6 @@ export function AppProvider({ children }) {
     saveOwnerSession(newSession)
     ownerSessionRef.current = newSession
     setOwnerSessionState(newSession)
-    setHasLegacyData(false)
     applyServerSnapshot(res)
     toast('ノートの続きを開きました')
     return { ok: true }
@@ -582,9 +679,11 @@ export function AppProvider({ children }) {
       revisionRef.current = conflictData.serverRevision
       dirtyRef.current = false
       pendingPhotoOpsRef.current.clear()
+      localUpdatedAtRef.current = conflictData.updatedAt || null
       latestStateRef.current = nextState
       setState(nextState)
       writeLocalCache(nextState)
+      persistSyncMeta()
       setConflictData(null)
       setCloudError(null)
       await loadFromCloud({ silent: false })
@@ -593,10 +692,29 @@ export function AppProvider({ children }) {
     }
 
     if (choice === 'local') {
+      const localMemos = latestStateRef.current.memos || []
+      const serverMemos = conflictData.serverState?.memos || []
+      const localMemoWithImage = new Set()
+
+      // ローカル側の写真は確実にサーバーへ再送し、サーバー側のみの写真は削除キューへ積む
+      localMemos.forEach((m) => {
+        if (m?.id && typeof m.image === 'string' && m.image.startsWith('data:image/')) {
+          const id = String(m.id)
+          localMemoWithImage.add(id)
+          pendingPhotoOpsRef.current.set(id, { type: 'put', dataUrl: m.image })
+        }
+      })
+      serverMemos.forEach((m) => {
+        if (m?.id && m.image && !localMemoWithImage.has(String(m.id))) {
+          pendingPhotoOpsRef.current.set(String(m.id), { type: 'delete' })
+        }
+      })
+
       revisionRef.current = conflictData.serverRevision
       setConflictData(null)
       setCloudError(null)
       dirtyRef.current = true
+      persistSyncMeta()
       const ok = await flushCloudSync()
       if (ok) toast('この画面の内容で保存しました')
       return ok
@@ -611,6 +729,8 @@ export function AppProvider({ children }) {
     }
     dirtyRef.current = false
     pendingPhotoOpsRef.current.clear()
+    localUpdatedAtRef.current = null
+    writeSyncMeta(null)
     clearOwnerSession()
     ownerSessionRef.current = null
     setOwnerSessionState(null)
@@ -628,7 +748,6 @@ export function AppProvider({ children }) {
     setConsultCards([])
     setConflictData(null)
     setCloudError(null)
-    setHasLegacyData(false)
     setCloudStatus('uninitialized')
     toast('この端末での利用を終えました（記録は残っています）')
   }
@@ -826,10 +945,6 @@ export function AppProvider({ children }) {
     )
   }
 
-  const updateTopics = (topics) => {
-    return commitState((prev) => ({ ...prev, topics }))
-  }
-
   const saveQuizProgress = (answers, successMessage) => {
     return commitState(
       (prev) => ({
@@ -1002,6 +1117,7 @@ export function AppProvider({ children }) {
     }
     if (image && ownerSessionRef.current?.token) {
       pendingPhotoOpsRef.current.set(memoId, { type: 'put', dataUrl: image })
+      persistSyncMeta()
     }
     return commitState(
       (prev) => ({
@@ -1020,6 +1136,7 @@ export function AppProvider({ children }) {
       } else if (prevMemo?.image) {
         pendingPhotoOpsRef.current.set(id, { type: 'delete' })
       }
+      persistSyncMeta()
     }
     return commitState(
       (prev) => ({
@@ -1034,6 +1151,7 @@ export function AppProvider({ children }) {
     const prevMemo = latestStateRef.current.memos.find((m) => m.id === id)
     if (prevMemo?.image && ownerSessionRef.current?.token) {
       pendingPhotoOpsRef.current.set(id, { type: 'delete' })
+      persistSyncMeta()
     }
     return commitState(
       (prev) => ({
@@ -1072,24 +1190,15 @@ export function AppProvider({ children }) {
     )
   }
 
-  const updateRewardConsult = (partial) => {
-    return commitState((prev) => ({
-      ...prev,
-      rewardConsult: { ...prev.rewardConsult, ...partial }
-    }))
-  }
-
-  const loadBlankPreset = () => {
-    const blank = { ...defaultState(), seenGuide: Boolean(ownerSessionRef.current) }
-    latestStateRef.current.memos.forEach((m) => {
-      if (m.image && ownerSessionRef.current?.token) {
-        pendingPhotoOpsRef.current.set(m.id, { type: 'delete' })
-      }
-    })
-    return commitState(blank, { successMessage: '最初の状態に戻しました' })
-  }
-
   const loadSamplePreset = () => {
+    if (ownerSessionRef.current?.token) {
+      ;(latestStateRef.current.memos || []).forEach((m) => {
+        if (m?.id && m.image) {
+          pendingPhotoOpsRef.current.set(String(m.id), { type: 'delete' })
+        }
+      })
+      persistSyncMeta()
+    }
     const sample = sampleState()
     return commitState(sample, { successMessage: '入力例（お試しデータ）を読み込みました' })
   }
@@ -1125,6 +1234,8 @@ export function AppProvider({ children }) {
     }
     dirtyRef.current = false
     pendingPhotoOpsRef.current.clear()
+    localUpdatedAtRef.current = null
+    writeSyncMeta(null)
 
     if (session?.token) {
       try {
@@ -1154,7 +1265,6 @@ export function AppProvider({ children }) {
     setConsultCards([])
     setConflictData(null)
     setCloudError(null)
-    setHasLegacyData(false)
     setCloudStatus('uninitialized')
     toast('すべてのデータを消去しました')
     return true
@@ -1169,7 +1279,7 @@ export function AppProvider({ children }) {
     state,
     ownerSession,
     hasOwnerSession: Boolean(ownerSession?.token),
-    hasLegacyData,
+    cloudApiAvailable,
     cloudStatus,
     cloudError,
     conflictData,
@@ -1181,7 +1291,6 @@ export function AppProvider({ children }) {
     markFamilySeen,
     createCloudAccount,
     recoverCloudAccount,
-    syncCloudNow,
     resolveCloudConflict,
     disconnectLocalDevice,
     updateCloudPin,
@@ -1212,7 +1321,6 @@ export function AppProvider({ children }) {
     updateSettings,
     setTextSize,
     cycleTextSize,
-    updateTopics,
     saveQuizProgress,
     saveQuizAnswer,
     previewPartialQuiz,
@@ -1228,8 +1336,6 @@ export function AppProvider({ children }) {
     deleteMemo,
     addTalkLog,
     deleteTalkLog,
-    updateRewardConsult,
-    loadBlankPreset,
     loadSamplePreset,
     resetAllData,
     toast

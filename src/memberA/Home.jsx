@@ -149,7 +149,21 @@ export default function Home() {
       )}
 
       {/* 中心：次にすること（Heroカード） */}
-      {progress.pct === 100 ? (
+      {progress.allNa ? (
+        <section className="card" aria-label="次にすること">
+          <h3 className="card-title" style={{ fontSize: '1.12rem' }}>
+            すべての項目が対象外になっています
+          </h3>
+          <p className="card-sub">
+            取り組みたい準備があるときは、準備項目一覧の「対象外」タブからいつでも元に戻せます。
+          </p>
+          <div className="btn-row" style={{ marginTop: '.9rem' }}>
+            <Link to="/items" className="btn btn-primary btn-block">
+              準備項目を見直す
+            </Link>
+          </div>
+        </section>
+      ) : progress.pct === 100 ? (
         <section className="celebrate" aria-label="次にすること">
           <div className="h-eyebrow" style={{ background: '#9a5a08', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: '.35rem', borderRadius: '999px', padding: '.18rem .7rem', fontSize: '.82rem', fontWeight: 800 }}>
             <Icon name="check" stroke style={{ width: '1rem', height: '1rem' }} /> すべて完了
@@ -208,15 +222,17 @@ export default function Home() {
                 <Icon name="star" style={{ width: '.85rem', height: '.85rem' }} /> ごほうび目標
               </span>
               <span style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--amber)' }}>
-                {progress.pct === 100
+                {!progress.allNa && progress.pct === 100
                   ? '達成！楽しみましょう'
-                  : `今の項目 あと${Math.max(1, nextItemTotalSteps - nextItemDoneSteps)}手順でごほうび`}
+                  : progress.allNa
+                    ? '対象外のみ（準備項目から見直せます）'
+                    : `今の項目 あと${Math.max(1, nextItemTotalSteps - nextItemDoneSteps)}手順でごほうび`}
               </span>
             </div>
             <p style={{ fontWeight: 800, fontSize: '1.04rem', color: 'var(--ink)', marginTop: '.45rem' }}>
               {rewardWish.text}
             </p>
-            <ProgressBar pct={progress.pct === 100 ? 100 : nextItemStepPct} showPct={false} />
+            <ProgressBar pct={!progress.allNa && progress.pct === 100 ? 100 : nextItemStepPct} showPct={false} />
             <div style={{ marginTop: '.6rem', display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
               <Link to="/wishes" className="btn btn-ghost btn-small">
                 ごほうびを見る・変更
@@ -252,9 +268,11 @@ export default function Home() {
           <div>
             <h3 className="card-title">全体の進み具合</h3>
             <p className="card-sub">
-              {progress.naCount > 0
-                ? `対象${progress.applicableCount}項目中 ${progress.doneCount}項目完了（対象外${progress.naCount}件）`
-                : `${progress.total}項目中 ${progress.doneCount}項目完了`}
+              {progress.allNa
+                ? 'すべての項目が対象外になっています'
+                : progress.naCount > 0
+                  ? `対象${progress.applicableCount}項目中 ${progress.doneCount}項目完了（対象外${progress.naCount}件）`
+                  : `${progress.total}項目中 ${progress.doneCount}項目完了`}
             </p>
           </div>
           <span className="big-num">{progress.pct}%</span>

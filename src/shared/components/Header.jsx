@@ -32,7 +32,13 @@ export function Header({ title, showBack, isFamilyRoom = false }) {
             type="button"
             className="backbtn"
             aria-label="前の画面にもどる"
-            onClick={() => navigate(-1)}
+            onClick={() => {
+              if (window.history.state?.idx > 0) {
+                navigate(-1)
+              } else {
+                navigate('/', { replace: true })
+              }
+            }}
           >
             <Icon name="back" stroke />
             <span>もどる</span>

@@ -6,6 +6,7 @@ export const QUIZ_ROOTS = {
   digital: 'q_digital_1',
   grave: 'q_grave_1',
   belongings: 'q_belongings_1',
+  pet: 'q_pet_1',
   family: 'q_family_2'
 }
 
@@ -17,6 +18,7 @@ export const BASE_QUIZ_SEQUENCE = [
   'q_digital_1',
   'q_grave_1',
   'q_belongings_1',
+  'q_pet_1',
   'q_family_2'
 ]
 
@@ -294,7 +296,36 @@ export const QUIZ_NODES = {
     ]
   },
 
-  /* 8. 家族との話し合い */
+  /* 8. ペットの世話 */
+  q_pet_1: {
+    topic: 'pet',
+    label: 'ペットの世話',
+    text: 'いまペットを飼っていますか？ もしものときの預け先について考えていますか？',
+    opts: [
+      {
+        value: 'none',
+        t: 'ペットは飼っていない',
+        naCandidate: 'pet',
+        reason: '現在ペットを飼っていないため、対象外として整理できます。'
+      },
+      {
+        value: 'decided',
+        t: '飼っており、預け先や世話を頼む人を決めている',
+        known: ['pet'],
+        reason: 'ペットの預け先や引き継ぎをすでに整理できています。'
+      },
+      {
+        value: 'undecided',
+        t: '飼っているが、預け先はまだ決めていない',
+        suggest: 'pet',
+        weight: 3,
+        reason: 'もしものときにすぐお世話をお願いできるよう、預け先やかかりつけ動物病院をまとめておくと安心です。'
+      },
+      { value: 'skip', t: 'この質問を飛ばす', skip: true }
+    ]
+  },
+
+  /* 9. 家族との話し合い */
   q_family_2: {
     topic: 'family',
     label: '家族との話し合い',
