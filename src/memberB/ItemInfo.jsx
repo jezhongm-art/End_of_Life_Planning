@@ -102,7 +102,7 @@ export default function ItemInfo() {
             className="btn btn-sub btn-block"
             onClick={() => setItemPriority(item.id)}
           >
-            この項目をホームの「次にすること」にする
+            この項目をホームの<span className="keep">「次にすること」</span>にする
           </button>
         </div>
       )}

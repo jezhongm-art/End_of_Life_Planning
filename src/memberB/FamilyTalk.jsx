@@ -681,7 +681,46 @@ export default function FamilyTalk() {
                   <button
                     type="button"
                     className="btn btn-ghost btn-small"
-                    style={{ color: 'var(--rose)' }}
+                    onClick={async () => {
+                      const nextStatus = card.status === 'resolved' ? 'open' : 'resolved'
+                      await toggleConsultCardStatus(card.id, nextStatus)
+                      if (nextStatus === 'resolved') {
+                        setJustResolvedCardId(card.id)
+                      } else if (justResolvedCardId === card.id) {
+                        setJustResolvedCardId(null)
+                      }
+                    }}
+                  >
+                    {card.status === 'resolved' ? (
+                      '話し合い中に戻す'
+                    ) : (
+                      <>
+                        <span className="keep">「まとまった」</span>にする
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sub btn-small"
+                    onClick={() => handleConvertCardToLog(card)}
+                  >
+                    話し合い記録へ転記
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: '.7rem',
+                    paddingTop: '.6rem',
+                    borderTop: '1px solid var(--line)',
+                    display: 'flex',
+                    justifyContent: 'flex-end'
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    style={{ color: 'var(--rose)', borderColor: 'var(--rose-tint)' }}
                     onClick={() => setDeleteCardTarget(card)}
                   >
                     削除

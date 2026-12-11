@@ -105,9 +105,15 @@ export default function Home() {
       <div className="plain-head">
         <h2 className="plain-title">{state.name || 'ご利用者'} 様</h2>
         <p className="plain-lead">
-          {!quizStatus.isCompleted
-            ? 'まずは質問に答えるか、下の「次にすること」からひとつだけ進めましょう。'
-            : '下の「次にすること」をひとつずつ進めてみましょう。'}
+          {!quizStatus.isCompleted ? (
+            <>
+              まずは質問に答えるか、下の<span className="keep">「次にすること」</span>からひとつだけ進めましょう。
+            </>
+          ) : (
+            <>
+              下の<span className="keep">「次にすること」</span>をひとつずつ進めてみましょう。
+            </>
+          )}
         </p>
       </div>
 
@@ -155,7 +161,7 @@ export default function Home() {
             すべての項目が対象外になっています
           </h3>
           <p className="card-sub">
-            取り組みたい準備があるときは、準備項目一覧の「対象外」タブからいつでも元に戻せます。
+            取り組みたい準備があるときは、準備項目一覧の<span className="keep">「対象外」</span>タブからいつでも元に戻せます。
           </p>
           <div className="btn-row" style={{ marginTop: '.9rem' }}>
             <Link to="/items" className="btn btn-primary btn-block">
@@ -249,7 +255,7 @@ export default function Home() {
             <div>
               <h3 className="card-title" style={{ fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '.35rem' }}>
                 <Icon name="star" style={{ color: 'var(--amber)', width: '1.05rem', height: '1.05rem' }} />
-                準備の合間の「ごほうび」を決める
+                <span>準備の合間の<span className="keep">「ごほうび」</span>を決める</span>
               </h3>
               <p className="card-sub" style={{ marginTop: '.15rem' }}>
                 楽しみを1つ選ぶと、準備の区切りにお祝いできます。

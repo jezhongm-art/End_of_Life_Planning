@@ -194,7 +194,7 @@ export default function ItemDetail() {
       {isNa ? (
         <section className="card" style={{ marginTop: '.4rem', background: 'var(--surface-2)' }}>
           <p style={{ fontWeight: 800, color: 'var(--slate)', fontSize: '1.06rem' }}>
-            この項目は「対象外」に設定されています
+            この項目は<span className="keep">「対象外」</span>に設定されています
           </p>
           <p className="card-sub">
             今の暮らしに当てはまらない項目として、進み具合の計算から除いています。必要になったらいつでも戻せます。

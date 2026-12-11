@@ -197,20 +197,22 @@ export function AiHelpWidget() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '.55rem', marginTop: '1rem' }}>
               <button
-                ref={closeBtnRef}
-                type="button"
-                className="btn btn-primary btn-block"
-                onClick={() => setIsOpen(false)}
-              >
-                とじる
-              </button>
-              <button
                 type="button"
                 className="btn btn-ghost btn-block btn-small"
                 onClick={handleGoSettings}
               >
                 AI相談の設定を見る（ご家族・管理者向け）
               </button>
+              <div style={{ marginTop: '.25rem', paddingTop: '.75rem', borderTop: '1px solid var(--line)' }}>
+                <button
+                  ref={closeBtnRef}
+                  type="button"
+                  className="btn btn-primary btn-block"
+                  onClick={() => setIsOpen(false)}
+                >
+                  とじる
+                </button>
+              </div>
             </div>
           </div>
         ) : (
@@ -350,18 +352,10 @@ export function AiHelpWidget() {
                 </p>
               )}
 
-              <div className="btn-row" style={{ marginTop: '.75rem' }}>
-                <button
-                  ref={closeBtnRef}
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => setIsOpen(false)}
-                >
-                  とじる
-                </button>
+              <div style={{ marginTop: '.75rem', display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="btn btn-primary btn-block"
                   disabled={loading || !questionInput.trim()}
                 >
                   {loading
@@ -370,20 +364,29 @@ export function AiHelpWidget() {
                       ? 'つづけて聞く'
                       : 'AIに聞いてみる'}
                 </button>
-              </div>
 
-              {messages.length > 0 && (
-                <div style={{ marginTop: '.55rem', textAlign: 'center' }}>
+                {messages.length > 0 && (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-ghost btn-block btn-small"
                     disabled={loading}
                     onClick={handleResetChat}
                   >
                     最初から別のことを聞く
                   </button>
-                </div>
-              )}
+                )}
+              </div>
+
+              <div style={{ marginTop: '.8rem', paddingTop: '.75rem', borderTop: '1px solid var(--line)' }}>
+                <button
+                  ref={closeBtnRef}
+                  type="button"
+                  className="btn btn-ghost btn-block"
+                  onClick={() => setIsOpen(false)}
+                >
+                  とじる
+                </button>
+              </div>
             </form>
           </div>
         )}
