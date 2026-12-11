@@ -856,41 +856,6 @@ export default function Settings() {
               </div>
             )}
 
-            {serverAiAvailable ? (
-              'AI相談機能（Gemini）'
-            ) : (
-              <label htmlFor="settings-apikey-input">AI相談機能（Gemini）のキー設定</label>
-            )}
-          </h3>
-          <span className={`st ${hasApiKey ? 's-done' : 's-notyet'}`}>
-            <span className="mk" aria-hidden="true">{hasApiKey ? '✓' : '○'}</span>
-            {serverAiAvailable && !hasPersonalApiKey
-              ? '設定不要・利用可'
-              : hasApiKey
-                ? '設定済み'
-                : '未設定'}
-          </span>
-        </div>
-
-        <p className="card-sub">
-          {serverAiAvailable
-            ? `右下の「困ったら聞く」や文章の整え機能を、そのまま安全にご利用いただけます（キーの入力は不要です／モデル：${GEMINI_MODEL}）。`
-            : `右下の「困ったら聞く」や文章の整え機能を使うためのキー（モデル：${GEMINI_MODEL}）を設定します。`}
-        </p>
-
-        {serverAiAvailable && (
-          <div style={{ marginTop: '.75rem' }}>
-            <button
-              type="button"
-              className="btn btn-sub btn-block"
-              disabled={testingKey}
-              onClick={handleTestServerAi}
-            >
-              {testingKey ? '確認中…' : 'AIの接続を確かめる'}
-            </button>
-          </div>
-        )}
-
         {serverAiAvailable ? (
           <details className="acc" style={{ marginTop: '.85rem' }}>
             <summary>ご自身のAPIキーを使いたい場合（通常は不要です）</summary>
@@ -1000,6 +965,8 @@ export default function Settings() {
           </button>
         </div>
       </section>
+        </div>
+      </details>
 
       <RecoveryCardModal
         isOpen={showRecoveryModal}

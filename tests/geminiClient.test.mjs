@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  AI_CHAT_HISTORY_MAX_MESSAGES,
+  AI_CHAT_HISTORY_STORAGE_KEY,
   AI_PROXY_GENERATE_ENDPOINT,
   AI_PROXY_STATUS_ENDPOINT,
   API_KEY_STORAGE_KEY,
@@ -10,11 +12,14 @@ import {
   buildGeminiRequestBody,
   checkServerAiStatus,
   classifyGeminiError,
+  clearAiChatHistory,
   clearStoredApiKey,
   draftMemoryFromNote,
   getScreenSupportContext,
   getStoredApiKey,
+  loadAiChatHistory,
   normalizeConversationHistory,
+  saveAiChatHistory,
   saveStoredApiKey,
   summarizeFamilyTalkNote
 } from '../src/shared/utils/geminiClient.js'
@@ -268,4 +273,63 @@ test('useServerProxy=true のときはAPIキーなしで /api/ai/generate へ送
   const sent = JSON.parse(calledOptions.body)
   assert.equal(sent.mode, 'support')
   assert.ok(answer.includes('書き出してみましょう'))
+})
+
+test('AI相談の会話履歴を画面ラベル付きで保存・復元・上限切り詰め・安全に削除できる', () => {
+  const store = new Map()
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  }
+
+  const label = '終活の準備全般'
+  const msgs = [
+    { id: 'u_1', role: 'user', text: 'こんにちは' },
+    { id: 'm_2', role: 'model', text: 'こんにちは。何でも聞いてください。' }
+  ]
+  assert.equal(saveAiChatHistory(label, msgs, mockStorage).ok, true)
+  assert.deepEqual(loadAiChatHistory(label, mockStorage), msgs)
+
+  // 別画面のラベルでは復元されない
+  assert.deepEqual(loadAiChatHistory('「財産・口座」', mockStorage), [])
+
+  // 上限超過時は最新 AI_CHAT_HISTORY_MAX_MESSAGES 件に切り詰められ、不正要素は除外される
+  const many = Array.from({ length: AI_CHAT_HISTORY_MAX_MESSAGES + 4 }, (_, i) => ({
+    role: i % 2 === 0 ? 'user' : 'model',
+    text: `発言${i + 1}`
+  }))
+  many.push({ role: 'system', text: '不正ロール' }, { role: 'user', text: '   ' })
+  saveAiChatHistory(label, many, mockStorage)
+  const loaded = loadAiChatHistory(label, mockStorage)
+  assert.equal(loaded.length, AI_CHAT_HISTORY_MAX_MESSAGES)
+  assert.equal(loaded[0].text, '発言5')
+  assert.equal(loaded.at(-1).text, `発言${AI_CHAT_HISTORY_MAX_MESSAGES + 4}`)
+
+  // 空配列保存・クリアでストレージから削除される
+  saveAiChatHistory(label, [], mockStorage)
+  assert.equal(store.has(AI_CHAT_HISTORY_STORAGE_KEY), false)
+
+  saveAiChatHistory(label, msgs, mockStorage)
+  assert.equal(clearAiChatHistory(mockStorage).ok, true)
+  assert.equal(store.has(AI_CHAT_HISTORY_STORAGE_KEY), false)
+
+  // 破損JSONやストレージ例外でもクラッシュせず安全にフォールバックする
+  store.set(AI_CHAT_HISTORY_STORAGE_KEY, '{broken json')
+  assert.deepEqual(loadAiChatHistory(label, mockStorage), [])
+
+  const brokenStorage = {
+    getItem: () => {
+      throw new Error('denied')
+    },
+    setItem: () => {
+      throw new Error('quota')
+    },
+    removeItem: () => {
+      throw new Error('denied')
+    }
+  }
+  assert.deepEqual(loadAiChatHistory(label, brokenStorage), [])
+  assert.equal(saveAiChatHistory(label, msgs, brokenStorage).ok, false)
+  assert.equal(clearAiChatHistory(brokenStorage).ok, false)
 })

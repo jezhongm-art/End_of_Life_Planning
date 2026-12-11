@@ -22,6 +22,8 @@ export {
 }
 
 export const API_KEY_STORAGE_KEY = 'shukatsu_gemini_api_key_v1'
+export const AI_CHAT_HISTORY_STORAGE_KEY = 'shukatsu_ai_chat_history_v1'
+export const AI_CHAT_HISTORY_MAX_MESSAGES = 24
 export const AI_PROXY_STATUS_ENDPOINT = '/api/ai/status'
 export const AI_PROXY_GENERATE_ENDPOINT = '/api/ai/generate'
 
@@ -60,6 +62,60 @@ export function clearStoredApiKey(storage = globalThis?.localStorage) {
       error: 'キーの消去に失敗しました。',
       cause: err
     }
+  }
+}
+
+function sanitizeAiChatMessages(messages) {
+  if (!Array.isArray(messages)) return []
+  return messages
+    .filter((m) => m && (m.role === 'user' || m.role === 'model') && String(m.text || '').trim())
+    .slice(-AI_CHAT_HISTORY_MAX_MESSAGES)
+    .map((m, idx) => ({
+      id: typeof m.id === 'string' && m.id.trim() ? m.id : `${m.role}_${idx}`,
+      role: m.role,
+      text: String(m.text).trim()
+    }))
+}
+
+export function loadAiChatHistory(screenLabel, storage = globalThis?.localStorage) {
+  const targetLabel = String(screenLabel || '')
+  if (!targetLabel) return []
+  try {
+    const raw = storage?.getItem(AI_CHAT_HISTORY_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || parsed.screenLabel !== targetLabel) {
+      return []
+    }
+    return sanitizeAiChatMessages(parsed.messages)
+  } catch {
+    return []
+  }
+}
+
+export function saveAiChatHistory(screenLabel, messages, storage = globalThis?.localStorage) {
+  const targetLabel = String(screenLabel || '')
+  const sanitized = sanitizeAiChatMessages(messages)
+  if (!targetLabel || sanitized.length === 0) {
+    return clearAiChatHistory(storage)
+  }
+  try {
+    storage?.setItem(
+      AI_CHAT_HISTORY_STORAGE_KEY,
+      JSON.stringify({ screenLabel: targetLabel, messages: sanitized })
+    )
+    return { ok: true }
+  } catch {
+    return { ok: false }
+  }
+}
+
+export function clearAiChatHistory(storage = globalThis?.localStorage) {
+  try {
+    storage?.removeItem(AI_CHAT_HISTORY_STORAGE_KEY)
+    return { ok: true }
+  } catch {
+    return { ok: false }
   }
 }
 

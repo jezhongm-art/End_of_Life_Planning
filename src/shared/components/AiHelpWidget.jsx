@@ -4,7 +4,13 @@ import { useApp } from '../context/AppContext'
 import { AccessibleDialog } from './AccessibleDialog'
 import { ConsultationLinks } from './ConsultationLinks'
 import { Icon } from './SvgIcons'
-import { askGeminiSupport, getScreenSupportContext } from '../utils/geminiClient'
+import {
+  askGeminiSupport,
+  clearAiChatHistory,
+  getScreenSupportContext,
+  loadAiChatHistory,
+  saveAiChatHistory
+} from '../utils/geminiClient'
 import { useSpeechInput } from '../utils/useSpeechInput'
 
 const FOLLOW_UP_CHIPS = [
@@ -17,18 +23,19 @@ export function AiHelpWidget() {
   const navigate = useNavigate()
   const { state, apiKey, hasApiKey, useServerProxy, toast } = useApp()
 
+  const supportCtx = getScreenSupportContext(location.pathname, location.search, state)
+
   const [isOpen, setIsOpen] = useState(false)
   const [questionInput, setQuestionInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const [messages, setMessages] = useState([]) // [{ id, role: 'user' | 'model', text }]
+  const [messages, setMessages] = useState(() => loadAiChatHistory(supportCtx.screenLabel)) // [{ id, role: 'user' | 'model', text }]
   const [speakingMsgId, setSpeakingMsgId] = useState(null)
 
   const closeBtnRef = useRef(null)
   const chatEndRef = useRef(null)
-  const prevScreenLabelRef = useRef('')
-
-  const supportCtx = getScreenSupportContext(location.pathname, location.search, state)
+  const prevScreenLabelRef = useRef(supportCtx.screenLabel)
+  const activeRequestIdRef = useRef(0)
 
   const stopSpeaking = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -51,7 +58,10 @@ export function AiHelpWidget() {
   useEffect(() => {
     setIsOpen(false)
     if (prevScreenLabelRef.current && prevScreenLabelRef.current !== supportCtx.screenLabel) {
+      activeRequestIdRef.current += 1
+      clearAiChatHistory()
       setMessages([])
+      setLoading(false)
       setErrorMsg('')
     }
     prevScreenLabelRef.current = supportCtx.screenLabel
@@ -62,6 +72,9 @@ export function AiHelpWidget() {
       stopSpeaking()
       speechInput.stop()
       setErrorMsg('')
+    } else if (!loading) {
+      // 端末利用終了・全データ消去などでストレージ側が消された場合もメモリと同期する
+      setMessages(loadAiChatHistory(supportCtx.screenLabel))
     }
   }, [isOpen])
 
@@ -86,9 +99,13 @@ export function AiHelpWidget() {
     setErrorMsg('')
     setLoading(true)
 
+    const requestId = ++activeRequestIdRef.current
+    const activeScreenLabel = supportCtx.screenLabel
     const userMsg = { id: `u_${Date.now()}`, role: 'user', text: q }
     const previousMessages = messages
-    setMessages([...previousMessages, userMsg])
+    const nextWithUser = [...previousMessages, userMsg]
+    setMessages(nextWithUser)
+    saveAiChatHistory(activeScreenLabel, nextWithUser)
     if (fromTypedInput) {
       setQuestionInput('')
     }
@@ -101,17 +118,28 @@ export function AiHelpWidget() {
         history: previousMessages,
         contextSummary: supportCtx.contextSummary
       })
+      if (activeRequestIdRef.current !== requestId || prevScreenLabelRef.current !== activeScreenLabel) {
+        return
+      }
       const modelMsg = { id: `m_${Date.now() + 1}`, role: 'model', text: answer }
-      setMessages((prev) => [...prev, modelMsg])
+      const nextMessages = [...nextWithUser, modelMsg]
+      setMessages(nextMessages)
+      saveAiChatHistory(activeScreenLabel, nextMessages)
     } catch (err) {
+      if (activeRequestIdRef.current !== requestId || prevScreenLabelRef.current !== activeScreenLabel) {
+        return
+      }
       // 失敗時は送信前の会話に戻し、入力していた文字も復元して再送しやすくする
       setMessages(previousMessages)
+      saveAiChatHistory(activeScreenLabel, previousMessages)
       if (fromTypedInput) {
         setQuestionInput(q)
       }
       setErrorMsg(err?.message || 'AIから返答を受け取れませんでした。')
     } finally {
-      setLoading(false)
+      if (activeRequestIdRef.current === requestId) {
+        setLoading(false)
+      }
     }
   }
 
@@ -141,7 +169,9 @@ export function AiHelpWidget() {
   }
 
   const handleResetChat = () => {
+    activeRequestIdRef.current += 1
     stopSpeaking()
+    clearAiChatHistory()
     setMessages([])
     setErrorMsg('')
   }

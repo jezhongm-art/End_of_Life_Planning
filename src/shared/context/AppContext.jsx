@@ -19,6 +19,7 @@ import {
 } from '../utils/appLogic'
 import {
   checkServerAiStatus,
+  clearAiChatHistory,
   clearStoredApiKey,
   getStoredApiKey,
   saveStoredApiKey
@@ -740,6 +741,7 @@ export function AppProvider({ children }) {
       // ignore
     }
     clearStoredApiKey()
+    clearAiChatHistory()
     setApiKey('')
     const blank = defaultState()
     latestStateRef.current = blank
@@ -1257,6 +1259,7 @@ export function AppProvider({ children }) {
       setSaveError(classifyStorageError(e))
     }
     clearStoredApiKey()
+    clearAiChatHistory()
     setApiKey('')
     const blank = defaultState()
     latestStateRef.current = blank
